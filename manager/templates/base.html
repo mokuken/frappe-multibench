@@ -1,0 +1,129 @@
+{% from "_icons.html" import icon %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <link rel="stylesheet" href="/static/fm.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230b1220'/><path d='M9 23V9h13l-3 4h-6v3h7l-3 4h-4v3z' fill='%235eead4'/></svg>">
+</head>
+<body data-page="{{ page or '' }}">
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="/">
+        <span class="brand-mark">{{ icon('spark', 20) }}</span>
+        <span class="brand-text"><strong>Frappe</strong><span>Manager</span></span>
+      </a>
+
+      <nav class="nav">
+        <span class="nav-label">Control room</span>
+        <a class="nav-link {{ 'active' if page == 'dashboard' }}" href="/">{{ icon('dashboard') }}<span>Dashboard</span></a>
+        <a class="nav-link {{ 'active' if page == 'new' }}" href="/benches/new">{{ icon('plus') }}<span>New bench</span></a>
+        <a class="nav-link {{ 'active' if page == 'jobs' }}" href="/jobs">
+          {{ icon('terminal') }}<span>Activity</span>
+          {% if recent_jobs %}<span class="nav-count">{{ recent_jobs|length }}</span>{% endif %}
+        </a>
+        <span class="nav-label">System</span>
+        <a class="nav-link {{ 'active' if page == 'settings' }}" href="/settings">{{ icon('settings') }}<span>Settings</span></a>
+        <a class="nav-link" href="/healthz" target="_blank">{{ icon('activity') }}<span>Health</span>{{ icon('external', 14) }}</a>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="side-status {{ 'ok' if helper_ok else 'warn' }}">
+          <span class="dot"></span>
+          <div>
+            <strong>{{ 'Root helper ready' if helper_ok else 'Helper locked' }}</strong>
+            <span>{{ 'Create, start, stop and delete enabled' if helper_ok else 'Read-only until sudoers is installed' }}</span>
+          </div>
+        </div>
+        <div class="side-meta">
+          <span>v{{ app_version }}</span>
+          <a href="https://frappeframework.com" target="_blank" rel="noreferrer">Frappe docs {{ icon('external', 12) }}</a>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-only" type="button" data-toggle-sidebar aria-label="Menu">{{ icon('menu') }}</button>
+          <div class="topbar-title">
+            <span class="kicker">{% block kicker %}Workbench{% endblock %}</span>
+            <h1>{% block page_title %}Dashboard{% endblock %}</h1>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          {% block actions %}{% endblock %}
+          <button class="icon-btn" type="button" title="Refresh" onclick="location.reload()">{{ icon('refresh') }}</button>
+        </div>
+      </header>
+
+      <div class="content">
+        {% if not helper_ok %}
+        <div class="banner banner-warn" id="helper-banner">
+          <span class="banner-icon">{{ icon('shield') }}</span>
+          <div class="banner-body">
+            <strong>Root helper not authorized</strong>
+            <span>Viewing, backups, apps and database restores already work. To start/stop/create/delete systemd services, run once in a terminal:</span>
+            <code>./manager.sh --install-sudoers</code>
+            <span class="banner-detail">{{ helper_detail }}</span>
+          </div>
+          <div class="banner-actions">
+            <button class="btn btn-ghost btn-sm" type="button" data-copy="./manager.sh --install-sudoers">{{ icon('copy', 14) }} Copy</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-api="/api/helper/check" data-reload="1">{{ icon('refresh', 14) }} Re-check</button>
+          </div>
+        </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+      </div>
+    </main>
+  </div>
+
+  <div class="toast-stack" id="toasts" aria-live="polite"></div>
+
+  <div class="modal" id="modal" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-head">
+        <div>
+          <span class="kicker" id="modal-kicker">Confirm</span>
+          <h2 id="modal-title">Are you sure?</h2>
+        </div>
+        <button class="icon-btn" type="button" data-close-modal aria-label="Close">{{ icon('x') }}</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" type="button" data-close-modal>Cancel</button>
+        <button class="btn btn-danger" type="button" id="modal-confirm">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <aside class="job-drawer" id="job-drawer" hidden aria-live="polite">
+    <div class="job-head">
+      <div>
+        <span class="kicker">Background job</span>
+        <h2 id="job-title">Running…</h2>
+      </div>
+      <button class="icon-btn" type="button" data-close-job aria-label="Close">{{ icon('x') }}</button>
+    </div>
+    <div class="job-meta">
+      <span id="job-status" class="status-pill status-running"><span class="dot"></span> running</span>
+      <span id="job-id" class="mono"></span>
+      <span id="job-duration"></span>
+    </div>
+    <pre class="job-log" id="job-log"></pre>
+    <div class="job-foot">
+      <a class="btn btn-ghost btn-sm" id="job-link" href="#">Open full log {{ icon('chevron-right', 14) }}</a>
+      <button class="btn btn-danger btn-sm" type="button" id="job-cancel" data-cancel-job>Cancel</button>
+      <button class="btn btn-ghost btn-sm" type="button" id="job-refresh" onclick="location.reload()">Refresh page</button>
+    </div>
+  </aside>
+
+  <script src="/static/fm.js"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -56,23 +56,30 @@ as_root() {
   else command -v sudo >/dev/null 2>&1 || die "sudo is required for: $*"; sudo "$@"; fi
 }
 
-# Run a command as root, forwarding our resolved paths.
-run_as_root() {
+# Shared environment forwarded into stages.
+stage_env() {
   local -a e=(FRAPPE_ROOT="$FRAPPE_ROOT" SETUP_USER="$SETUP_USER"
               SETUP_HOME="$SETUP_HOME" REPO_ROOT="$REPO_ROOT")
+  printf '%s\n' "${e[@]}"
+}
+
+# Run a command as root, forwarding our resolved paths.
+run_as_root() {
+  local -a e
+  mapfile -t e < <(stage_env)
   if is_root; then env "${e[@]}" "$@"; else sudo env "${e[@]}" "$@"; fi
 }
 
 # Run a command as the owning (non-root) user.
 run_as_user() {
+  local -a e
+  mapfile -t e < <(stage_env)
   if [ "$(id -un)" = "$SETUP_USER" ]; then
-    env FRAPPE_ROOT="$FRAPPE_ROOT" SETUP_USER="$SETUP_USER" \
-        SETUP_HOME="$SETUP_HOME" REPO_ROOT="$REPO_ROOT" "$@"
+    env "${e[@]}" "$@"
   else
     runuser -u "$SETUP_USER" -- env \
       HOME="$SETUP_HOME" USER="$SETUP_USER" LOGNAME="$SETUP_USER" \
-      FRAPPE_ROOT="$FRAPPE_ROOT" SETUP_USER="$SETUP_USER" \
-      SETUP_HOME="$SETUP_HOME" REPO_ROOT="$REPO_ROOT" \
+      "${e[@]}" \
       PATH="$SETUP_HOME/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
       "$@"
   fi

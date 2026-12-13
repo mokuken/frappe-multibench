@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Activity · {{ app_name }}{% endblock %}
+{% block kicker %}Audit trail{% endblock %}
+{% block page_title %}Activity{% endblock %}
+{% block actions %}<a class="btn btn-ghost" href="/">{{ icon('dashboard', 16) }} Dashboard</a>{% endblock %}
+
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <div><span class="kicker">Jobs</span><h2>Every action, logged</h2></div>
+    <span class="muted">{{ jobs|length }} recent jobs</span>
+  </div>
+  {% if jobs %}
+  <div class="table-wrap">
+    <table class="data-table activity-table">
+      <thead><tr><th>Status</th><th>Job</th><th>Bench</th><th>Started</th><th>Ended</th><th class="right">Log</th></tr></thead>
+      <tbody>
+        {% for job in jobs %}
+        <tr>
+          <td><span class="status-pill status-{{ job.status }}"><span class="dot"></span>{{ job.status }}</span></td>
+          <td><a class="cell-title" href="/jobs/{{ job.id }}">{{ job.title }}</a><span class="subtle mono">{{ job.kind }} · {{ job.id }}</span></td>
+          <td>{% if job.bench %}<a href="/benches/{{ job.bench }}">{{ job.bench }}-bench</a>{% else %}<span class="subtle">—</span>{% endif %}</td>
+          <td class="mono subtle">{{ job.started_at[11:19] if job.started_at else '—' }}</td>
+          <td class="mono subtle">{{ job.ended_at[11:19] if job.ended_at else '—' }}</td>
+          <td class="right"><a class="btn btn-ghost btn-xs" href="/jobs/{{ job.id }}">{{ icon('logs', 13) }} View</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="empty-inline">{{ icon('terminal', 22) }}<span>No jobs have run yet.</span></div>
+  {% endif %}
+</section>
+{% endblock %}

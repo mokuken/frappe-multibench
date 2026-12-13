@@ -1,14 +1,16 @@
 # Documentation
 
-This directory documents the reference four-bench build produced by
-[`setup.sh`](../setup.sh) on **Ubuntu 26.04.1 LTS (WSL2)**.
+This directory documents the platform produced by [`setup.sh`](../setup.sh) on
+**Ubuntu 26.04.1 LTS (WSL2)** and the [Frappe Manager](MANAGER.md) web UI.
+
+The default install prepares the platform only (system packages, runtimes,
+MariaDB tarballs, manager) and creates no benches. Create benches from the
+manager UI.
 
 | Document | Contents |
 |---|---|
-| [PLAN.md](PLAN.md) | Targets, version rationale, stage pipeline, verification gates |
-| [COMPATIBILITY.md](COMPATIBILITY.md) | Ubuntu 26.04 findings, exact pins, every incompatibility and its fix |
-| [RUNBOOK.md](RUNBOOK.md) | Day-to-day commands, services, backups, troubleshooting |
-| [VERIFICATION.md](VERIFICATION.md) | Recorded proof: versions, migrate, HTTP, cold boot, repo checks |
+| [MANAGER.md](MANAGER.md) | Web control room: install, run, bench lifecycle, apps, backups, jobs, security, API |
+| [COMPATIBILITY.md](COMPATIBILITY.md) | Ubuntu 26.04 findings, exact pins, incompatibilities and fixes |
 
 For installation, start with the [top-level README](../README.md).
 
@@ -16,22 +18,26 @@ For installation, start with the [top-level README](../README.md).
 
 ```
                         Ubuntu 26.04 WSL2
- ┌──────────────┬──────────────┬──────────────┬──────────────┐
- │  llib-bench  │   aos-bench  │   cri-bench  │ cresco-bench │
- │  Frappe v13  │  Frappe v14  │  Frappe v15  │  Frappe v16  │
- │  ERPNext 13  │  ERPNext 14  │  ERPNext 15  │  frappe only │
- │              │  HRMS 14     │  HRMS 15     │              │
- ├──────────────┼──────────────┼──────────────┼──────────────┤
- │ Python 3.10  │ Python 3.11  │ Python 3.12  │ Python 3.14  │
- │ Node 16      │ Node 18      │ Node 20      │ Node 24      │
- │ MariaDB 10.6 │ MariaDB 10.6 │ MariaDB 10.6 │ MariaDB 11.8 │
- │ Redis cache  │ Redis cache  │ Redis cache  │ Redis cache  │
- │ Redis queue  │ Redis queue  │ Redis queue  │ Redis queue  │
- │ :8013        │ :8014        │ :8015        │ :8016        │
- └──────────────┴──────────────┴──────────────┴──────────────┘
-        ▲              ▲              ▲              ▲
-        └──────────────┴──────────────┴──────────────┘
-              12 systemd units (4 DB + 8 Redis)
+ ┌──────────────────────────────────────────────────────────┐
+ │  Frappe Manager  (127.0.0.1:8090, runs as your user)      │
+ │  FastAPI UI + JSON registry + background jobs            │
+ └───────────────┬──────────────────────────────────────────┘
+                 │ sudo-pinned helper
+                 ▼
+ ┌──────────────────────────────────────────────────────────┐
+ │  Platform: uv Pythons + nvm Nodes + MariaDB tarballs      │
+ └───────────────┬──────────────────────────────────────────┘
+                 │ one isolated stack per bench
+     ┌───────────┼───────────┬───────────┐
+     ▼           ▼           ▼           ▼
+  bench A     bench B     bench C     bench N
+  Frappe 13   Frappe 14   Frappe 15   Frappe 16
+  Python      Python      Python      Python
+  Node        Node        Node        Node
+  MariaDB     MariaDB     MariaDB     MariaDB
+  2 Redis     2 Redis     2 Redis     2 Redis
+  own ports   own ports   own ports   own ports
+  own site    own site    own site    own site
 ```
 
 Each bench's Python comes from `uv`, Node from `nvm`, and its database from an
@@ -42,21 +48,20 @@ official MariaDB binary tarball. Each database keeps its data in its own
 
 ```
 ${FRAPPE_ROOT:-$HOME/frappe}/
+  benches/                              # empty until you create benches
   benches/<key>-bench/                  # bench init output (apps, env, sites)
   runtimes/mariadb/<version>/           # extracted MariaDB tarballs
   runtimes/wheels/                      # PyPDF2 1.26.0 wheel for v13
   services/mariadb/<key>/               # one isolated server per bench
-  services/redis/<key>-{cache,queue}/   # eight isolated Redis instances
-  scripts/frappe-env.sh                 # generated use_bench helper
-  logs/                                 # provisioning + test logs
+  services/redis/<key>-{cache,queue}/   # two isolated Redis instances per bench
+  logs/                                 # provisioning + bench logs
+  manager/                              # registry, jobs, backups, uploads
   .secrets.env                          # mode 600, git-ignored
 ```
 
 ## Source of truth
 
-All versions, ports, apps and bench keys live in:
-
-- [`config/benches.sh`](../config/benches.sh) — four benches, pins, ports, apps
 - [`config/versions.sh`](../config/versions.sh) — uv/nvm/MariaDB/bench/PyPDF2 versions
+- [`manager/config.py`](../manager/config.py) — v13/v14/v15/v16 presets (Frappe/app pins, Python, Node, MariaDB, port offsets)
 
-Change them there; the stages read the same manifest.
+Change them there. The platform stages and the manager read the same pins.

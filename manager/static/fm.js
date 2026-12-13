@@ -1,0 +1,900 @@
+/* Frappe Manager UI controller: fetch helpers, jobs, modals and page actions. */
+(() => {
+  "use strict";
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  const icons = {
+    check: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 12 5 5L20 7"/></svg>',
+    x: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>',
+    warn: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10.3 3.7 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.7a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>',
+  };
+
+  // ------------------------------------------------------------------ toast
+  function toast(title, message = "", kind = "ok") {
+    const stack = $("#toasts");
+    if (!stack) return;
+    const node = document.createElement("div");
+    node.className = `toast ${kind}`;
+    node.innerHTML = `<span class="toast-icon">${kind === "err" ? icons.warn : icons.check}</span>`;
+    const body = document.createElement("div");
+    const strong = document.createElement("strong");
+    strong.textContent = title;
+    body.append(strong);
+    if (message) {
+      const span = document.createElement("span");
+      span.textContent = message;
+      body.append(span);
+    }
+    node.append(body);
+    stack.append(node);
+    setTimeout(() => {
+      node.style.opacity = "0";
+      node.style.transform = "translateY(6px)";
+      setTimeout(() => node.remove(), 220);
+    }, 5000);
+  }
+
+  // ------------------------------------------------------------------ fetch
+  async function request(url, options = {}) {
+    const opts = {
+      method: options.method || "GET",
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    };
+    if (options.json !== undefined) {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(options.json);
+    }
+    if (options.form !== undefined) opts.body = options.form;
+    let response;
+    try {
+      response = await fetch(url, opts);
+    } catch (err) {
+      throw new Error(`Network error: ${err.message}`);
+    }
+    let data = {};
+    try {
+      data = await response.json();
+    } catch (_) {
+      /* non-JSON error body */
+    }
+    if (!response.ok || data.ok === false) {
+      const message = data.error || data.detail || `${response.status} ${response.statusText}`;
+      throw new Error(typeof message === "string" ? message : JSON.stringify(message));
+    }
+    return data;
+  }
+
+  // ------------------------------------------------------------------ modal
+  const modal = $("#modal");
+  const modalConfirm = $("#modal-confirm");
+  let modalAction = null;
+
+  function closeModal() {
+    if (!modal) return;
+    modal.hidden = true;
+    modal.classList.remove("can-confirm");
+    modalAction = null;
+  }
+
+  function openModal({ kicker = "Confirm", title, body, confirmLabel = "Confirm", danger = true, action }) {
+    if (!modal) return;
+    $("#modal-kicker").textContent = kicker;
+    $("#modal-title").textContent = title;
+    const bodyNode = $("#modal-body");
+    bodyNode.replaceChildren();
+    if (typeof body === "string") bodyNode.innerHTML = body;
+    else if (body) bodyNode.append(body);
+    modalConfirm.textContent = confirmLabel;
+    modalConfirm.className = danger ? "btn btn-danger" : "btn btn-primary";
+    modal.classList.add("can-confirm");
+    modalAction = action || null;
+    modal.hidden = false;
+    const firstInput = bodyNode.querySelector("input, select, textarea");
+    if (firstInput) setTimeout(() => firstInput.focus(), 30);
+  }
+
+  if (modal) {
+    $$("[data-close-modal]", modal).forEach((btn) => btn.addEventListener("click", closeModal));
+    modalConfirm?.addEventListener("click", async () => {
+      if (!modalAction) return closeModal();
+      const fn = modalAction;
+      modalConfirm.disabled = true;
+      try {
+        await fn();
+      } catch (err) {
+        toast("Action failed", err.message, "err");
+      } finally {
+        modalConfirm.disabled = false;
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !modal.hidden) closeModal();
+    });
+  }
+
+  function field(label, input) {
+    const wrap = document.createElement("label");
+    wrap.className = "field";
+    const span = document.createElement("span");
+    span.textContent = label;
+    wrap.append(span, input);
+    return wrap;
+  }
+
+  // ------------------------------------------------------------------ jobs
+  const drawer = $("#job-drawer");
+  let jobTimer = null;
+  let jobAfterReload = false;
+
+  function setJobStatus(status) {
+    const pill = $("#job-status");
+    if (!pill) return;
+    pill.className = `status-pill status-${status}`;
+    pill.innerHTML = '<span class="dot"></span>' + status;
+  }
+
+  const pageLog = $("#job-page-log");
+
+  function watchJob(job, reloadOnDone = false) {
+    // A string means "navigate here when the job finishes"; true means reload.
+    jobAfterReload = reloadOnDone;
+    const useDrawer = drawer && !pageLog;
+    if (useDrawer) {
+      drawer.hidden = false;
+      drawer.classList.add("is-running");
+      $("#job-title").textContent = job.title || "Background job";
+      $("#job-id").textContent = job.id || "";
+      const link = $("#job-link");
+      if (link) link.href = job.id ? `/jobs/${job.id}` : "/jobs";
+      $("#job-log").textContent = "Waiting for output…";
+    }
+    if (!job.id) {
+      if (useDrawer) setJobStatus("queued");
+      return;
+    }
+    if (useDrawer) setJobStatus(job.status || "queued");
+    clearInterval(jobTimer);
+    const tick = async () => {
+      try {
+        const data = await request(`/api/jobs/${job.id}?lines=800`);
+        const current = data.job;
+        if (useDrawer) setJobStatus(current.status);
+        const log = useDrawer ? $("#job-log") : pageLog;
+        if (log) {
+          log.textContent = data.log || "(no output yet)";
+          log.scrollTop = log.scrollHeight;
+        }
+        if (useDrawer) {
+          $("#job-duration").textContent = current.started_at
+            ? `started ${current.started_at.slice(11, 19)}`
+            : "";
+        }
+        if (["success", "failed", "cancelled", "interrupted"].includes(current.status)) {
+          clearInterval(jobTimer);
+          jobTimer = null;
+          if (useDrawer) drawer.classList.remove("is-running");
+          if (current.status === "success") toast("Job finished", current.title, "ok");
+          else toast(`Job ${current.status}`, current.error || current.title, "err");
+          if (jobAfterReload) {
+            const target = typeof jobAfterReload === "string" ? jobAfterReload : "";
+            setTimeout(() => {
+              if (target) location.href = target;
+              else location.reload();
+            }, 1200);
+          }
+        }
+      } catch (_) {
+        /* transient errors are retried on the next tick */
+      }
+    };
+    tick();
+    jobTimer = setInterval(tick, 1500);
+  }
+
+  $("#job-drawer [data-close-job]")?.addEventListener("click", () => {
+    drawer.hidden = true;
+    clearInterval(jobTimer);
+  });
+
+  async function cancelJob(id) {
+    const data = await request(`/api/jobs/${id}/cancel`, { method: "POST", json: {} });
+    toast("Cancellation requested", data.job?.title || id, "ok");
+  }
+
+  $$("[data-cancel-job]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await cancelJob(btn.dataset.cancelJob || $("#job-id")?.textContent || "");
+      } catch (err) {
+        toast("Could not cancel", err.message, "err");
+      }
+    });
+  });
+
+  const liveJob = $("[data-job-live]");
+  if (liveJob && liveJob.dataset.jobLive) {
+    watchJob({ id: liveJob.dataset.jobLive, title: "Background job", status: "running" });
+  }
+
+  // ------------------------------------------------------------------ tabs
+  function activateTab(name) {
+    $$(".tab").forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === name));
+    $$(".tab-panel").forEach((panel) => panel.classList.toggle("active", panel.dataset.panel === name));
+    if (history.replaceState) history.replaceState(null, "", `#${name}`);
+  }
+  $$(".tab").forEach((tab) => tab.addEventListener("click", () => activateTab(tab.dataset.tab)));
+  if (location.hash) {
+    const name = location.hash.slice(1);
+    if ($(`.tab[data-tab="${CSS.escape(name)}"]`)) activateTab(name);
+  }
+
+  // ------------------------------------------------------------------ sidebar
+  $("[data-toggle-sidebar]")?.addEventListener("click", () => document.body.classList.toggle("sidebar-open"));
+
+  // ------------------------------------------------------------------ copy
+  $$("[data-copy]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copy);
+        toast("Copied", btn.dataset.copy, "ok");
+      } catch (_) {
+        toast("Copy failed", "Clipboard access was blocked", "err");
+      }
+    });
+  });
+
+  // ------------------------------------------------------------------ simple API buttons
+  $$("[data-api]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const url = btn.dataset.api;
+      if (!url) return;
+      let body = {};
+      if (btn.dataset.body) {
+        try {
+          body = JSON.parse(btn.dataset.body);
+        } catch (_) {
+          body = {};
+        }
+      }
+      btn.disabled = true;
+      try {
+        const data = await request(url, { method: "POST", json: body });
+        if (data.job) watchJob(data.job, Boolean(btn.dataset.reload));
+        else if (btn.dataset.reload) {
+          toast("Done", "Reloading…", "ok");
+          setTimeout(() => location.reload(), 600);
+        } else toast("Done", url, "ok");
+      } catch (err) {
+        toast("Request failed", err.message, "err");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+
+  // ------------------------------------------------------------------ forms (JSON)
+  function formToObject(form) {
+    const data = {};
+    const fd = new FormData(form);
+    for (const [key, value] of fd.entries()) {
+      if (typeof value !== "string") continue;
+      if (Object.prototype.hasOwnProperty.call(data, key)) {
+        if (!Array.isArray(data[key])) data[key] = [data[key]];
+        data[key].push(value);
+      } else {
+        data[key] = value;
+      }
+    }
+    return data;
+  }
+
+  async function submitForm(form) {
+    const url = form.dataset.apiForm;
+    if (!url) return;
+    const body = formToObject(form);
+    if (form.id === "new-bench-form") {
+      body.apps = collectApps();
+      delete body.extra_apps;
+    }
+    if (body.sites !== undefined && !Array.isArray(body.sites)) body.sites = [body.sites];
+    const filesBox = form.querySelector('[name="with_files"]');
+    if (filesBox) body.with_files = filesBox.checked;
+    const defaultBox = form.querySelector('[name="set_default"]');
+    if (defaultBox) body.set_default = defaultBox.checked;
+    const refresh = form.dataset.afterJob === "refresh" || form.id === "restore-existing-form";
+    const redirect =
+      form.dataset.afterJob === "bench" && body.key ? `/benches/${encodeURIComponent(body.key)}` : "";
+    const submit = form.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      const data = await request(url, { method: "POST", json: body });
+      if (data.job) {
+        watchJob(data.job, redirect || refresh);
+        toast("Job started", data.job.title, "ok");
+      } else {
+        toast("Done", url, "ok");
+        if (refresh || form.dataset.afterJob) setTimeout(() => location.reload(), 700);
+      }
+    } catch (err) {
+      toast("Could not submit", err.message, "err");
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  }
+
+  $$("[data-api-form]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      submitForm(form);
+    });
+  });
+
+  // ------------------------------------------------------------------ upload form
+  const uploadForm = $("[data-upload-form]");
+  uploadForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const submit = uploadForm.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      const data = await request(uploadForm.dataset.uploadForm, {
+        method: "POST",
+        form: new FormData(uploadForm),
+      });
+      if (data.job) watchJob(data.job, true);
+    } catch (err) {
+      toast("Restore failed", err.message, "err");
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
+
+  // ------------------------------------------------------------------ install app form
+  const appForm = $("[data-app-form]");
+  appForm?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const name = appForm.querySelector('[name="app_name"]').value.trim();
+    const ref = appForm.querySelector('[name="app_ref"]').value.trim();
+    const url = appForm.querySelector('[name="app_url"]').value.trim();
+    const sites = $$('input[name="sites"]:checked', appForm).map((box) => box.value);
+    if (!name) return toast("Missing app name", "Enter the app repository name", "err");
+    if (!sites.length) return toast("No sites selected", "Choose at least one site", "err");
+    const spec = { name, ref, url };
+    const submit = appForm.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      const data = await request(appForm.dataset.appForm, {
+        method: "POST",
+        json: { apps: [spec], sites },
+      });
+      if (data.job) watchJob(data.job, true);
+    } catch (err) {
+      toast("Could not install", err.message, "err");
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
+
+  // ------------------------------------------------------------------ new bench logic
+  const benchForm = $("#new-bench-form");
+  const presetInputs = $$('input[name="preset"]');
+  const appPicker = $("#preset-apps");
+
+  function selectedPreset() {
+    return presetInputs.find((input) => input.checked);
+  }
+
+  function collectApps() {
+    const apps = [];
+    if (appPicker) {
+      $$('input[type="checkbox"]', appPicker).forEach((box) => {
+        if (box.checked) apps.push(box.value);
+      });
+    }
+    const extra = benchForm?.querySelector('[name="extra_apps"]')?.value.trim();
+    if (extra) {
+      extra.replace(/,/g, " ").split(/\s+/).filter(Boolean).forEach((item) => {
+        if (!apps.includes(item)) apps.push(item);
+      });
+    }
+    return apps;
+  }
+
+  function renderApps() {
+    if (!appPicker || !benchForm) return;
+    appPicker.replaceChildren();
+    const preset = selectedPreset();
+    const specs = (preset?.dataset.apps || "").split(/\s+/).filter(Boolean);
+    if (!specs.length) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "This preset installs Frappe only. Add extra apps below if needed.";
+      appPicker.append(empty);
+      return;
+    }
+    specs.forEach((spec) => {
+      const [name, ref = ""] = spec.split(":", 2);
+      const label = document.createElement("label");
+      label.className = "app-option";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.value = spec;
+      box.checked = true;
+      const main = document.createElement("span");
+      main.className = "app-main";
+      const strong = document.createElement("strong");
+      strong.textContent = name;
+      const small = document.createElement("small");
+      small.textContent = ref || "default branch";
+      main.append(strong, small);
+      label.append(box, main);
+      appPicker.append(label);
+    });
+    updatePreview();
+  }
+
+  function derived(web) {
+    const value = Number(web);
+    if (!value) return null;
+    return {
+      web: value,
+      socketio: value + 1000,
+      cache: value + 5100,
+      queue: value + 3100,
+      db: value - 4700,
+      file_watcher: value - 1300,
+    };
+  }
+
+  function updatePreview() {
+    if (!benchForm) return;
+    const preset = selectedPreset();
+    const set = (id, value) => {
+      const node = $(id);
+      if (node) node.textContent = value || "—";
+    };
+    const key = $("#bench-key")?.value.trim() || "acme";
+    set("#preview-name", `${key.replace(/-bench$/, "")}-bench`);
+    set("#preview-frappe", preset?.dataset.frappeRef);
+    set("#preview-python", $("#python-version")?.value || preset?.dataset.python);
+    set("#preview-node", $("#node-version")?.value || preset?.dataset.node);
+    set("#preview-mariadb", $("#mariadb-version")?.value || preset?.dataset.mariadb);
+    const webInput = $("#web-port")?.value;
+    const web = webInput ? Number(webInput) : null;
+    set("#preview-web", web ? `${web} (+ derived ports)` : "auto");
+    set("#preview-site", $("#bench-site")?.value.trim());
+    const preview = $("#preview-apps");
+    if (preview) {
+      preview.replaceChildren();
+      collectApps().forEach((spec) => {
+        const chip = document.createElement("span");
+        chip.className = "chip";
+        chip.textContent = spec;
+        preview.append(chip);
+      });
+    }
+  }
+
+  function applyPreset() {
+    const preset = selectedPreset();
+    if (!preset) return;
+    const ref = $("#frappe-ref");
+    if (ref) ref.value = preset.dataset.frappeRef || "";
+    const python = $("#python-version");
+    const node = $("#node-version");
+    const mariadb = $("#mariadb-version");
+    if (python) python.value = preset.dataset.python || "";
+    if (node) node.value = preset.dataset.node || "";
+    if (mariadb) mariadb.value = preset.dataset.mariadb || "";
+    renderApps();
+  }
+
+  presetInputs.forEach((input) => input.addEventListener("change", applyPreset));
+  if (benchForm) {
+    const keyInput = $("#bench-key");
+    const siteInput = $("#bench-site");
+    keyInput?.addEventListener("input", () => {
+      const key = keyInput.value.trim().replace(/-bench$/, "");
+      if (siteInput && (!siteInput.dataset.touched || !siteInput.value)) siteInput.value = key ? `${key}.localhost` : "";
+      updatePreview();
+    });
+    siteInput?.addEventListener("input", () => {
+      siteInput.dataset.touched = "1";
+      updatePreview();
+    });
+    ["#python-version", "#node-version", "#mariadb-version", "#web-port", "#bench-site"].forEach((id) => {
+      $(id)?.addEventListener("input", updatePreview);
+    });
+    $("#preset-apps")?.addEventListener("change", updatePreview);
+    if (selectedPreset()) applyPreset();
+
+    $("#web-port")?.addEventListener("input", () => {
+      const ports = derived($("#web-port").value);
+      const preview = $("#port-preview");
+      if (!preview || !ports) return;
+      preview.replaceChildren();
+      Object.entries(ports).forEach(([name, port]) => {
+        const span = document.createElement("span");
+        const small = document.createElement("small");
+        small.textContent = name.replace("_", " ");
+        const strong = document.createElement("strong");
+        strong.textContent = port;
+        span.append(small, strong);
+        preview.append(span);
+      });
+    });
+  }
+
+  $("[data-generate-password]")?.addEventListener("click", () => {
+    const input = $("#admin-password");
+    if (!input) return;
+    const bytes = new Uint8Array(24);
+    crypto.getRandomValues(bytes);
+    input.value = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    input.type = "text";
+    toast("Password generated", "Stored when the bench is created", "ok");
+  });
+
+  $("[data-toggle-advanced]")?.addEventListener("click", (event) => {
+    const panel = $("#advanced");
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    event.currentTarget.textContent = panel.hidden ? "Show advanced" : "Hide advanced";
+  });
+
+  // ------------------------------------------------------------------ credentials
+  $$("[data-credentials]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      try {
+        const data = await request(`/api/benches/${btn.dataset.credentials}/credentials`);
+        const creds = data.credentials || {};
+        const wrap = document.createElement("div");
+        const addRow = (label, value, mono = true) => {
+          const row = document.createElement("div");
+          row.className = "credential";
+          const left = document.createElement("div");
+          const tag = document.createElement("span");
+          tag.textContent = label;
+          const code = document.createElement(mono ? "code" : "strong");
+          code.textContent = value || "not stored";
+          left.append(tag, code);
+          row.append(left);
+          if (value) {
+            const copy = document.createElement("button");
+            copy.type = "button";
+            copy.className = "btn btn-ghost btn-xs";
+            copy.textContent = "Copy";
+            copy.addEventListener("click", () => navigator.clipboard.writeText(value).then(() => toast("Copied", label, "ok")));
+            row.append(copy);
+          }
+          wrap.append(row);
+        };
+        addRow("Administrator", creds.admin_user || "Administrator");
+        addRow("Admin password", creds.admin_password || "");
+        addRow("DB root user", `${creds.db_root_user || "root"} @ ${creds.db_host}:${creds.db_port}`);
+        addRow("DB root password", creds.db_root_password || "");
+        (creds.sites || []).forEach((site) => {
+          addRow(`Site ${site.name}`, site.url);
+          addRow(`DB ${site.db_name}`, `${site.db_user} / ${site.db_password}`);
+        });
+        openModal({
+          kicker: "Credentials",
+          title: "Access details",
+          body: wrap,
+          confirmLabel: "Close",
+          danger: false,
+          action: closeModal,
+        });
+      } catch (err) {
+        toast("Could not load credentials", err.message, "err");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+
+  // ------------------------------------------------------------------ ping
+  $$("[data-ping-site]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const benchKey = $("[data-bench-key]")?.dataset.benchKey;
+      if (!benchKey) return;
+      const site = btn.dataset.pingSite;
+      const result = $(`[data-ping-result="${CSS.escape(site)}"]`);
+      if (result) result.textContent = "…";
+      try {
+        const data = await request(`/api/benches/${benchKey}/ping`, { method: "POST", json: { site } });
+        if (result) {
+          result.textContent = data.result?.output || (data.ok ? "pong" : "fail");
+          result.className = `ping-result ${data.ok ? "ok" : "bad"}`;
+        }
+        toast(data.ok ? "Site responded" : "Site did not respond", site, data.ok ? "ok" : "err");
+      } catch (err) {
+        if (result) {
+          result.textContent = "fail";
+          result.className = "ping-result bad";
+        }
+        toast("Ping failed", err.message, "err");
+      }
+    });
+  });
+
+  // ------------------------------------------------------------------ per-site backup
+  $$("[data-backup-site]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const benchKey = $("[data-bench-key]")?.dataset.benchKey;
+      if (!benchKey) return;
+      btn.disabled = true;
+      try {
+        const data = await request(`/api/benches/${benchKey}/backups`, {
+          method: "POST",
+          json: { sites: [btn.dataset.backupSite], with_files: true },
+        });
+        if (data.job) watchJob(data.job, true);
+      } catch (err) {
+        toast("Backup failed", err.message, "err");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+
+  // ------------------------------------------------------------------ drop site
+  $$("[data-drop-site]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const benchKey = $("[data-bench-key]")?.dataset.benchKey;
+      const site = btn.dataset.dropSite;
+      if (!benchKey) return;
+      const input = document.createElement("input");
+      input.type = "text";
+      input.autocomplete = "off";
+      input.placeholder = site;
+      const body = document.createElement("div");
+      body.append(
+        Object.assign(document.createElement("p"), {
+          textContent: "This deletes the site database, files and configuration. Type the site name to confirm.",
+        }),
+        field(`Type ${site} to confirm`, input)
+      );
+      openModal({
+        kicker: "Drop site",
+        title: `Drop ${site}?`,
+        body,
+        confirmLabel: "Drop site",
+        danger: true,
+        action: async () => {
+          if (input.value.trim() !== site) return toast("Confirmation does not match", site, "err");
+          const data = await request(`/api/benches/${benchKey}/sites/${encodeURIComponent(site)}/drop`, {
+            method: "POST",
+            json: { confirm: input.value.trim() },
+          });
+          closeModal();
+          if (data.job) watchJob(data.job, true);
+        },
+      });
+    });
+  });
+
+  // ------------------------------------------------------------------ backups table actions
+  $$("[data-delete-backup]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const benchKey = $("[data-bench-key]")?.dataset.benchKey;
+      const backupId = btn.dataset.deleteBackup;
+      if (!benchKey) return;
+      const warning = document.createElement("p");
+      warning.append(document.createTextNode("This permanently deletes the stored database and files for "));
+      const code = document.createElement("code");
+      code.textContent = backupId;
+      warning.append(code, document.createTextNode("."));
+      openModal({
+        kicker: "Delete backup",
+        title: "Remove this backup?",
+        body: warning,
+        confirmLabel: "Delete backup",
+        danger: true,
+        action: async () => {
+          await request(`/api/benches/${benchKey}/backups/${encodeURIComponent(backupId)}/delete`, {
+            method: "POST",
+            json: {},
+          });
+          closeModal();
+          toast("Backup deleted", backupId, "ok");
+          setTimeout(() => location.reload(), 600);
+        },
+      });
+    });
+  });
+
+  $$("[data-restore-backup]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const benchKey = $("[data-bench-key]")?.dataset.benchKey;
+      const backupId = btn.dataset.restoreBackup;
+      const suggested = btn.dataset.restoreSite || "";
+      if (!benchKey) return;
+      const select = document.createElement("select");
+      select.name = "site";
+      const options = $$(".tab-panel[data-panel='sites'] .data-table tbody tr .cell-title a").map((a) => a.textContent.trim());
+      if (!options.length) options.push(suggested);
+      options.filter(Boolean).forEach((name) => {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        if (name === suggested) option.selected = true;
+        select.append(option);
+      });
+      const body = document.createElement("div");
+      body.append(
+        Object.assign(document.createElement("p"), {
+          textContent: "Restoring replaces the selected site's database and files. The stack is stopped, then migrate runs.",
+        }),
+        field("Restore into site", select)
+      );
+      openModal({
+        kicker: "Restore",
+        title: "Restore stored backup?",
+        body,
+        confirmLabel: "Restore backup",
+        danger: true,
+        action: async () => {
+          const data = await request(`/api/benches/${benchKey}/restore`, {
+            method: "POST",
+            json: { backup_id: backupId, site: select.value },
+          });
+          closeModal();
+          if (data.job) watchJob(data.job, true);
+        },
+      });
+    });
+  });
+
+  // ------------------------------------------------------------------ uninstall app
+  $$("[data-uninstall-app]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const benchKey = $("[data-bench-key]")?.dataset.benchKey;
+      const app = btn.dataset.uninstallApp;
+      if (!benchKey) return;
+      const remove = document.createElement("input");
+      remove.type = "checkbox";
+      const removeLabel = document.createElement("label");
+      removeLabel.className = "check";
+      removeLabel.append(remove, document.createTextNode(` Also remove ${app} from the bench codebase`));
+      const body = document.createElement("div");
+      body.append(
+        Object.assign(document.createElement("p"), {
+          textContent: `Uninstall ${app} from every site on this bench? App data will be removed.`,
+        }),
+        removeLabel
+      );
+      openModal({
+        kicker: "Uninstall",
+        title: `Uninstall ${app}?`,
+        body,
+        confirmLabel: "Uninstall app",
+        danger: true,
+        action: async () => {
+          const data = await request(`/api/benches/${benchKey}/apps/${encodeURIComponent(app)}/uninstall`, {
+            method: "POST",
+            json: { remove_from_bench: remove.checked },
+          });
+          closeModal();
+          if (data.job) watchJob(data.job, true);
+        },
+      });
+    });
+  });
+
+  // ------------------------------------------------------------------ quick fill app
+  $$("[data-fill-app]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const form = $("#install-app-form");
+      if (!form) return;
+      form.querySelector('[name="app_name"]').value = btn.dataset.fillApp || "";
+      form.querySelector('[name="app_ref"]').value = btn.dataset.fillRef || "";
+      form.querySelector('[name="app_url"]').value = "";
+    });
+  });
+
+  // ------------------------------------------------------------------ delete bench
+  $$("[data-delete-bench]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const benchKey = btn.dataset.deleteBench;
+      const form = $("#delete-bench-form");
+      if (!form) return;
+      const confirmInput = form.querySelector('[name="confirm"]');
+      const makeBackup = form.querySelector('[name="make_backup"]');
+      const purge = form.querySelector('[name="purge_backups"]');
+      if (!confirmInput || confirmInput.value.trim() !== benchKey) {
+        toast("Confirmation does not match", `Type ${benchKey} exactly`, "err");
+        confirmInput?.focus();
+        return;
+      }
+      const body = document.createElement("div");
+      body.append(
+        Object.assign(document.createElement("p"), {
+          textContent: `This will stop ${benchKey}-bench, remove its systemd units, delete its directories, MariaDB data, Redis data and secrets.`,
+        })
+      );
+      if (makeBackup?.checked) body.append(Object.assign(document.createElement("p"), { textContent: "A safety backup will be created first." }));
+      if (purge?.checked) body.append(Object.assign(document.createElement("p"), { textContent: "Stored manager backups will also be purged." }));
+      openModal({
+        kicker: "Danger zone",
+        title: `Delete ${benchKey}-bench?`,
+        body,
+        confirmLabel: "Delete bench",
+        danger: true,
+        action: async () => {
+          const data = await request(`/api/benches/${benchKey}/delete`, {
+            method: "POST",
+            json: {
+              confirm: benchKey,
+              make_backup: Boolean(makeBackup?.checked),
+              purge_backups: Boolean(purge?.checked),
+            },
+          });
+          closeModal();
+          if (data.job) watchJob(data.job, true);
+        },
+      });
+    });
+  });
+
+  // ------------------------------------------------------------------ logs
+  const logView = $("#log-view");
+  const logTitle = $("#log-title");
+  $$("[data-log-path]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const benchKey = $("[data-bench-key]")?.dataset.benchKey;
+      if (!benchKey || !logView) return;
+      $$(".log-item").forEach((item) => item.classList.toggle("active", item === btn));
+      if (logTitle) logTitle.textContent = btn.dataset.logName || "Log";
+      logView.textContent = "Loading…";
+      try {
+        const data = await request(
+          `/api/benches/${benchKey}/logs/read?path=${encodeURIComponent(btn.dataset.logPath)}&lines=300`
+        );
+        logView.textContent = data.log || "(empty)";
+      } catch (err) {
+        logView.textContent = err.message;
+      }
+    });
+  });
+
+  $("[data-open-stack-log]")?.addEventListener("click", async (event) => {
+    const key = event.currentTarget.dataset.openStackLog;
+    if (!key || !logView) return;
+    if (logTitle) logTitle.textContent = "bench start log";
+    logView.textContent = "Loading…";
+    try {
+      const data = await request(`/api/benches/${key}/stack/log?lines=400`);
+      logView.textContent = data.log || "(the stack has not been started by the manager yet)";
+    } catch (err) {
+      logView.textContent = err.message;
+    }
+  });
+
+  // ------------------------------------------------------------------ live bench tiles
+  const liveCards = $$("[data-live-bench]");
+  if (liveCards.length) {
+    const refreshTiles = async () => {
+      if (document.hidden) return;
+      try {
+        const data = await request("/api/status");
+        (data.benches || []).forEach((bench) => {
+          const pill = $(`[data-bench-state="${CSS.escape(bench.key)}"]`);
+          if (!pill) return;
+          const running = Boolean(bench.status && bench.status.stack && bench.status.stack.running);
+          pill.className = `state-pill ${running ? "ok" : "idle"}`;
+          const label = $("[data-bench-state-label]", pill);
+          if (label) label.textContent = running ? "stack running" : "stack stopped";
+          const card = pill.closest("[data-live-bench]");
+          if (card) card.classList.toggle("is-running", running);
+        });
+      } catch (_) {
+        /* keep the server-rendered state on transient errors */
+      }
+    };
+    setInterval(refreshTiles, 8000);
+  }
+})();

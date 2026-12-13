@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}New bench · {{ app_name }}{% endblock %}
+{% block kicker %}Provision{% endblock %}
+{% block page_title %}New bench{% endblock %}
+{% block actions %}<a class="btn btn-ghost" href="/">{{ icon('dashboard', 16) }} Back to dashboard</a>{% endblock %}
+
+{% block content %}
+<form class="create-layout" id="new-bench-form" data-api-form="/api/benches" data-after-job="bench" novalidate>
+  <div class="create-main">
+    <section class="panel">
+      <div class="panel-head">
+        <div><span class="kicker">Step 1</span><h2>Choose a framework preset</h2></div>
+        <span class="badge">pinned runtimes</span>
+      </div>
+      <div class="preset-grid" id="preset-grid">
+        {% for key, preset in presets.items() %}
+        <label class="preset-card">
+          <input type="radio" name="preset" value="{{ key }}" {{ 'checked' if key == default_preset }}
+                 data-python="{{ preset.python }}" data-node="{{ preset.node }}"
+                 data-mariadb="{{ preset.mariadb }}" data-frappe-ref="{{ preset.frappe_ref }}"
+                 data-apps="{{ preset.apps }}">
+          <span class="preset-check">{{ icon('check', 14) }}</span>
+          <span class="preset-title">{{ preset.label }}</span>
+          <span class="preset-version">{{ preset.frappe_ref }}</span>
+          <span class="preset-desc">{{ preset.note }}</span>
+          <span class="preset-runtimes">
+            <span>Python {{ preset.python }}</span>
+            <span>Node {{ preset.node }}</span>
+            <span>MariaDB {{ preset.mariadb }}</span>
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div><span class="kicker">Step 2</span><h2>Name and site</h2></div>
+      </div>
+      <div class="field-grid two">
+        <label class="field">
+          <span>Bench key <em>required</em></span>
+          <div class="input-prefix">
+            <input type="text" name="key" id="bench-key" placeholder="acme" pattern="[a-z][a-z0-9-]{1,30}" required autocomplete="off">
+            <span class="suffix">-bench</span>
+          </div>
+          <small>Lowercase letters, digits and dashes. Used for directories, services and secrets.</small>
+        </label>
+        <label class="field">
+          <span>Default site <em>required</em></span>
+          <input type="text" name="site" id="bench-site" placeholder="acme.localhost" pattern="[a-z0-9][a-z0-9.-]{0,80}" required autocomplete="off">
+          <small>Usually <code>&lt;key&gt;.localhost</code>. You can add more sites later.</small>
+        </label>
+      </div>
+      <div class="field-grid two">
+        <label class="field">
+          <span>Frappe branch or tag</span>
+          <input type="text" name="frappe_ref" id="frappe-ref" autocomplete="off">
+          <small>Preset pin. Change only when you know the target tag.</small>
+        </label>
+        <label class="field">
+          <span>Administrator password</span>
+          <div class="input-action">
+            <input type="text" name="admin_password" id="admin-password" placeholder="auto-generated" autocomplete="new-password">
+            <button type="button" class="icon-btn" data-generate-password title="Generate">{{ icon('key', 16) }}</button>
+          </div>
+          <small>Leave blank to generate a 32-character password stored in <code>.secrets.env</code>.</small>
+        </label>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div><span class="kicker">Step 3</span><h2>Apps to install</h2></div>
+        <span class="muted">Optional</span>
+      </div>
+      <div class="app-picker" id="preset-apps"></div>
+      <label class="field mt">
+        <span>Extra apps</span>
+        <input type="text" name="extra_apps" placeholder="erpnext:v15.47.5 hrms:v15.37.2  —  or a Git URL: https://github.com/org/app@version-15">
+        <small>Space-separated <code>name:ref</code> entries, or a full Git URL with <code>@ref</code>. Custom apps are fetched with <code>bench get-app</code>.</small>
+      </label>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div><span class="kicker">Step 4</span><h2>Advanced</h2></div>
+        <button class="btn btn-ghost btn-sm" type="button" data-toggle-advanced>Show advanced</button>
+      </div>
+      <div class="advanced" id="advanced" hidden>
+        <div class="field-grid three">
+          <label class="field"><span>Python</span><input type="text" name="python" id="python-version" autocomplete="off"></label>
+          <label class="field"><span>Node</span><input type="text" name="node" id="node-version" autocomplete="off"></label>
+          <label class="field"><span>MariaDB</span><input type="text" name="mariadb" id="mariadb-version" autocomplete="off"></label>
+        </div>
+        <div class="field-grid two">
+          <label class="field">
+            <span>Web port override</span>
+            <input type="number" name="web_port" id="web-port" placeholder="{{ suggested_ports.web }}" min="1024" max="60000">
+            <small>Leave blank to auto-allocate. Socket.IO, Redis, MariaDB and watcher ports are derived automatically.</small>
+          </label>
+          <div class="port-preview" id="port-preview">
+            {% for name, port in suggested_ports.items() %}
+            <span><small>{{ name.replace('_', ' ') }}</small><strong>{{ port }}</strong></span>
+            {% endfor %}
+          </div>
+        </div>
+        <label class="field">
+          <span>Notes</span>
+          <textarea name="notes" rows="3" placeholder="What is this bench for?"></textarea>
+        </label>
+      </div>
+    </section>
+
+    <div class="create-submit">
+      <button class="btn btn-primary btn-lg" type="submit" id="create-submit">{{ icon('spark', 18) }} Create bench</button>
+      <span class="muted">This usually takes 5–15 minutes and writes several GB of build output.</span>
+    </div>
+  </div>
+
+  <aside class="create-side">
+    <section class="panel sticky">
+      <div class="panel-head"><div><span class="kicker">Preview</span><h2 id="preview-name">acme-bench</h2></div></div>
+      <div class="kv-list compact">
+        <div><span>Framework</span><code id="preview-frappe">—</code></div>
+        <div><span>Python</span><code id="preview-python">—</code></div>
+        <div><span>Node</span><code id="preview-node">—</code></div>
+        <div><span>MariaDB</span><code id="preview-mariadb">—</code></div>
+        <div><span>Web</span><code id="preview-web">—</code></div>
+        <div><span>Site</span><code id="preview-site">—</code></div>
+      </div>
+      <div class="preview-apps" id="preview-apps"></div>
+      <div class="divider"></div>
+      <ol class="step-list">
+        <li><span>1</span><div><strong>Isolated services</strong><small>MariaDB datadir + two Redis instances with dedicated ports.</small></div></li>
+        <li><span>2</span><div><strong>bench init</strong><small>Framework pinned to your selected tag, own venv and Node runtime.</small></div></li>
+        <li><span>3</span><div><strong>Site + apps</strong><small>Creates the site, fetches apps and runs install-app + migrate.</small></div></li>
+        <li><span>4</span><div><strong>Verification</strong><small>Waits for the database and prints the ready URL and credentials.</small></div></li>
+      </ol>
+      <div class="callout callout-warn">
+        {{ icon('warning', 16) }}
+        <div>Creating a bench requires the root helper for systemd. Install it once with <code>./manager.sh --install-sudoers</code>.</div>
+      </div>
+    </section>
+  </aside>
+</form>
+{% endblock %}

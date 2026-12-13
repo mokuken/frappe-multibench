@@ -1,10 +1,13 @@
 <#
 .SYNOPSIS
-  Bootstrap the four Frappe benches inside WSL2 Ubuntu 26.04.
+  Bootstrap the Frappe platform + Manager inside WSL2 Ubuntu 26.04.
 
 .DESCRIPTION
   Ensures the Ubuntu 26.04 WSL distro exists, installs git, clones this
   repository inside WSL (unless already present), then runs setup.sh.
+
+  This prepares the platform only (runtimes, MariaDB tarballs, manager) and
+  creates no benches. Create benches from the manager web UI afterwards.
 
   The very first Ubuntu launch asks for a UNIX username/password. That step is
   interactive and must be completed once; this script launches the distro for
@@ -12,9 +15,6 @@
 
 .EXAMPLE
   .\bootstrap.ps1 -RepoUrl https://github.com/you/frappe-multibench.git
-
-.EXAMPLE
-  .\bootstrap.ps1 -RepoUrl https://github.com/you/frappe-multibench.git -Tests
 
 .EXAMPLE
   .\bootstrap.ps1 -RepoUrl https://github.com/you/frappe-multibench.git -DryRun
@@ -26,7 +26,6 @@ param(
   [string]$RepoUrl = "",
   [string]$RepoDir = "~/frappe-multibench",
   [string]$Root = "",
-  [switch]$Tests,
   [switch]$DryRun
 )
 
@@ -67,8 +66,6 @@ if ($osCheck -notmatch "26\.04") {
 
 $argRoot = ""
 if ($Root) { $argRoot = " --root $(PsQuote $Root)" }
-$argTests = ""
-if ($Tests) { $argTests = " --tests" }
 
 $template = @'
 set -euo pipefail
@@ -100,16 +97,15 @@ fi
 
 cd "$REPO_DIR"
 if [ "$(id -u)" -ne 0 ]; then
-  echo "==> sudo is needed for the two root stages"
+  echo "==> sudo is needed for the root install stage(s)"
   sudo -v
 fi
-./setup.sh__ARG_ROOT____ARG_TESTS__
+./setup.sh__ARG_ROOT__
 '@
 
 $script = $template.Replace("__REPO_DIR__", (PsQuote $RepoDir))
 $script = $script.Replace("__REPO_URL__", (PsQuote $RepoUrl))
 $script = $script.Replace("__ARG_ROOT__", $argRoot)
-$script = $script.Replace("__ARG_TESTS__", $argTests)
 
 if ($DryRun) {
   Write-Output $script

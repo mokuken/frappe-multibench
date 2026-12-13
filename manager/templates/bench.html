@@ -1,0 +1,404 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% set b = bench %}
+{% set st = b.status %}
+{% block title %}{{ b.key }}-bench · {{ app_name }}{% endblock %}
+{% block kicker %}{{ 'Running' if st.stack.running else 'Bench' }}{% endblock %}
+{% block page_title %}{{ b.key }}<span class="title-fade">-bench</span>{% endblock %}
+{% block actions %}
+  <a class="btn btn-ghost" href="{{ b.web_url }}" target="_blank" rel="noreferrer">{{ icon('external', 16) }} Open site</a>
+  <button class="btn btn-primary" type="button" data-credentials="{{ b.key }}">{{ icon('key', 16) }} Credentials</button>
+{% endblock %}
+
+{% block content %}
+<div class="bench-page" data-bench-key="{{ b.key }}" data-bench-site="{{ b.site }}">
+  <div class="bench-hero">
+    <div class="hero-main">
+      <div class="hero-badges">
+        <span class="badge badge-version">{{ b.frappe_ref or ('Frappe ' + b.frappe_version) }}</span>
+        {% if b.preset %}<span class="badge">{{ b.preset }}</span>{% endif %}
+        <span class="state-pill {{ 'ok' if st.stack.running else 'idle' }}">
+          <span class="dot"></span>{{ 'stack running' if st.stack.running else 'stack stopped' }}
+        </span>
+        {% if b.missing %}<span class="badge badge-danger">missing data</span>{% endif %}
+      </div>
+      <div class="hero-url">
+        <span>{{ icon('site', 15) }}</span>
+        <a href="{{ b.web_url }}" target="_blank" rel="noreferrer">{{ b.site }}:{{ b.ports.web }}</a>
+        <span class="mono subtle">{{ b.frappe_version }}</span>
+      </div>
+      <p class="hero-note">{{ b.notes or 'Isolated Frappe stack with its own database, cache, queue, Python and Node runtime.' }}</p>
+    </div>
+    <div class="hero-actions">
+      {% if st.stack.running %}
+      <button class="btn btn-ghost" type="button" data-api="/api/benches/{{ b.key }}/stack/restart" data-body='{}' data-reload="1">{{ icon('rotate', 16) }} Restart stack</button>
+      <button class="btn btn-danger-ghost" type="button" data-api="/api/benches/{{ b.key }}/stack/stop" data-body='{}' data-reload="1">{{ icon('stop', 16) }} Stop stack</button>
+      {% else %}
+      <button class="btn btn-primary" type="button" data-api="/api/benches/{{ b.key }}/stack/start" data-body='{}' data-reload="1">{{ icon('play', 16) }} Start stack</button>
+      {% endif %}
+      <button class="btn btn-ghost" type="button" data-api="/api/benches/{{ b.key }}/services/restart" data-body='{}' data-reload="1">{{ icon('rotate', 16) }} Restart services</button>
+    </div>
+  </div>
+
+  <div class="health-strip">
+    {% for role, label in [('db','MariaDB'), ('cache','Redis cache'), ('queue','Redis queue')] %}
+    {% set unit = st.units[role] %}
+    <div class="health-cell {{ 'ok' if unit.active == 'active' else 'bad' }}">
+      <span class="health-icon">{{ icon('database' if role == 'db' else ('bolt' if role == 'cache' else 'queue'), 18) }}</span>
+      <div><strong>{{ label }}</strong><span>{{ unit.active }} · {{ unit.enabled }}</span></div>
+      <span class="dot"></span>
+    </div>
+    {% endfor %}
+    <div class="health-cell {{ 'ok' if st.db_open else 'bad' }}">
+      <span class="health-icon">{{ icon('link', 18) }}</span>
+      <div><strong>Database port</strong><span>{{ '127.0.0.1:' ~ b.ports.db }}</span></div>
+      <span class="dot"></span>
+    </div>
+    <div class="health-cell {{ 'ok' if st.web_open else 'bad' }}">
+      <span class="health-icon">{{ icon('external', 18) }}</span>
+      <div><strong>Web port</strong><span>{{ '127.0.0.1:' ~ b.ports.web }}</span></div>
+      <span class="dot"></span>
+    </div>
+    <div class="health-cell {{ 'ok' if st.stack.running else 'idle' }}">
+      <span class="health-icon">{{ icon('activity', 18) }}</span>
+      <div><strong>App stack</strong><span>{{ 'pid ' ~ st.stack.pid if st.stack.running else 'not running' }}</span></div>
+      <span class="dot"></span>
+    </div>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab active" type="button" data-tab="overview">{{ icon('dashboard', 15) }} Overview</button>
+    <button class="tab" type="button" data-tab="sites">{{ icon('site', 15) }} Sites <span class="tab-count">{{ b.sites|length }}</span></button>
+    <button class="tab" type="button" data-tab="apps">{{ icon('app', 15) }} Apps <span class="tab-count">{{ b.apps|length }}</span></button>
+    <button class="tab" type="button" data-tab="backups">{{ icon('archive', 15) }} Backups <span class="tab-count">{{ backups|length }}</span></button>
+    <button class="tab" type="button" data-tab="logs">{{ icon('logs', 15) }} Logs</button>
+    <button class="tab" type="button" data-tab="maintenance">{{ icon('settings', 15) }} Maintenance</button>
+  </div>
+
+  <section class="tab-panel active" data-panel="overview">
+    <div class="split-2">
+      <div class="panel">
+        <div class="panel-head"><div><span class="kicker">Runtime</span><h2>Stack facts</h2></div></div>
+        <div class="kv-list">
+          <div><span>Bench directory</span><code>{{ b.dir }}</code></div>
+          <div><span>Frappe</span><code>{{ b.frappe_version or '—' }}{% if b.frappe_ref %} · {{ b.frappe_ref }}{% endif %}</code></div>
+          <div><span>Python</span><code>{{ b.python or '—' }}</code></div>
+          <div><span>Node</span><code>{{ b.node or '—' }}</code></div>
+          <div><span>MariaDB</span><code>{{ b.mariadb or '—' }}</code></div>
+          <div><span>Ports</span><code>web {{ b.ports.web }} · socketio {{ b.ports.socketio }} · db {{ b.ports.db }} · redis {{ b.ports.cache }}/{{ b.ports.queue }}</code></div>
+          <div><span>Created</span><code>{{ b.created_at[:10] if b.created_at else '—' }}</code></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><span class="kicker">Health</span><h2>Checks</h2></div></div>
+        <div class="check-list">
+          <div class="{{ 'pass' if st.services_ok else 'fail' }}"><span class="dot"></span><span>MariaDB + Redis services</span><strong>{{ 'healthy' if st.services_ok else 'attention' }}</strong></div>
+          <div class="{{ 'pass' if st.db_open else 'fail' }}"><span class="dot"></span><span>Database TCP port</span><strong>{{ 'open' if st.db_open else 'closed' }}</strong></div>
+          <div class="{{ 'pass' if st.redis_cache else 'fail' }}"><span class="dot"></span><span>Redis cache PING</span><strong>{{ 'PONG' if st.redis_cache else 'no reply' }}</strong></div>
+          <div class="{{ 'pass' if st.redis_queue else 'fail' }}"><span class="dot"></span><span>Redis queue PING</span><strong>{{ 'PONG' if st.redis_queue else 'no reply' }}</strong></div>
+          <div class="{{ 'pass' if st.web_open else 'fail' }}"><span class="dot"></span><span>Web port</span><strong>{{ 'open' if st.web_open else 'closed' }}</strong></div>
+          <div class="{{ 'pass' if st.socketio_open else 'fail' }}"><span class="dot"></span><span>Socket.IO port</span><strong>{{ 'open' if st.socketio_open else 'closed' }}</strong></div>
+          <div class="{{ 'pass' if st.stack.running else 'idle' }}"><span class="dot"></span><span>bench start process</span><strong>{{ 'pid ' ~ st.stack.pid if st.stack.running else 'stopped' }}</strong></div>
+        </div>
+        <div class="btn-row mt">
+          <button class="btn btn-ghost btn-sm" type="button" data-api="/api/benches/{{ b.key }}/clear-cache" data-body='{}'>{{ icon('bolt', 14) }} Clear cache</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-api="/api/benches/{{ b.key }}/migrate" data-body='{}'>{{ icon('rotate', 14) }} Migrate</button>
+          <button class="btn btn-ghost btn-sm" type="button" data-api="/api/benches/{{ b.key }}/build" data-body='{}'>{{ icon('cpu', 14) }} Build assets</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><div><span class="kicker">Storage</span><h2>Disk usage</h2></div><span class="muted">{{ usage.disk_free_human }} free of {{ usage.disk_total_human }}</span></div>
+      <div class="usage-bars">
+        {% set max_size = [usage.bench, usage.database, usage.redis, usage.backups, 1]|max %}
+        <div class="usage-row"><span>Bench + assets</span><div class="usage-track"><i style="width: {{ (usage.bench / max_size * 100)|round(1) }}%"></i></div><strong>{{ usage.bench_human }}</strong></div>
+        <div class="usage-row"><span>MariaDB data</span><div class="usage-track sky"><i style="width: {{ (usage.database / max_size * 100)|round(1) }}%"></i></div><strong>{{ usage.database_human }}</strong></div>
+        <div class="usage-row"><span>Redis</span><div class="usage-track violet"><i style="width: {{ (usage.redis / max_size * 100)|round(1) }}%"></i></div><strong>{{ usage.redis_human }}</strong></div>
+        <div class="usage-row"><span>Manager backups</span><div class="usage-track amber"><i style="width: {{ (usage.backups / max_size * 100)|round(1) }}%"></i></div><strong>{{ usage.backups_human }}</strong></div>
+      </div>
+      <div class="disk-line"><span>Filesystem</span><div class="usage-track disk"><i style="width: {{ usage.disk_percent }}%"></i></div><strong>{{ usage.disk_percent }}% used</strong></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><div><span class="kicker">Quick actions</span><h2>Ping every site</h2></div></div>
+      <div class="ping-grid">
+        {% for site in b.sites %}
+        <button class="ping-card" type="button" data-ping-site="{{ site.name }}">
+          <span class="ping-icon">{{ icon('activity', 18) }}</span>
+          <span><strong>{{ site.name }}</strong><small>{{ site.apps|join(', ') }}</small></span>
+          <span class="ping-result" data-ping-result="{{ site.name }}">ping</span>
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="tab-panel" data-panel="sites">
+    <div class="panel">
+      <div class="panel-head">
+        <div><span class="kicker">Sites</span><h2>Installed sites</h2></div>
+        <span class="muted">{{ b.sites|length }} total</span>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Site</th><th>Database</th><th>Apps</th><th>Scheduler</th><th class="right">Actions</th></tr></thead>
+          <tbody>
+            {% for site in b.sites %}
+            <tr>
+              <td>
+                <div class="cell-title"><a href="http://{{ site.name }}:{{ b.ports.web }}" target="_blank" rel="noreferrer">{{ site.name }}</a>{% if site.is_default %}<span class="badge badge-tiny">default</span>{% endif %}</div>
+                <span class="subtle mono">{{ site.path }}</span>
+              </td>
+              <td><code>{{ site.db_name or '—' }}</code></td>
+              <td><div class="chip-row">{% for app in site.apps %}<span class="chip">{{ app }}</span>{% endfor %}</div></td>
+              <td><span class="status-pill {{ 'status-fail' if site.paused else 'status-success' }}"><span class="dot"></span>{{ 'paused' if site.paused else 'enabled' }}</span></td>
+              <td class="right">
+                <div class="btn-row end">
+                  <button class="btn btn-ghost btn-xs" type="button" data-ping-site="{{ site.name }}">Ping</button>
+                  <button class="btn btn-ghost btn-xs" type="button" data-backup-site="{{ site.name }}">{{ icon('archive', 13) }} Backup</button>
+                  {% if b.sites|length > 1 %}
+                  <button class="btn btn-danger-ghost btn-xs" type="button" data-drop-site="{{ site.name }}">Drop</button>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><div><span class="kicker">Add</span><h2>Create another site</h2></div></div>
+      <form class="inline-form" data-api-form="/api/benches/{{ b.key }}/sites" data-after-job="refresh">
+        <label class="field grow"><span>Site name</span><input type="text" name="site" placeholder="staging.{{ b.key }}.localhost" required></label>
+        <label class="check"><input type="checkbox" name="set_default" value="true"> Set as default</label>
+        <button class="btn btn-primary" type="submit">{{ icon('plus', 15) }} Create site</button>
+      </form>
+      <div class="callout mt">{{ icon('warning', 16) }}<div>A new site shares this bench's database server, Redis instances and app code, but gets its own database and files.</div></div>
+    </div>
+  </section>
+
+  <section class="tab-panel" data-panel="apps">
+    <div class="panel">
+      <div class="panel-head"><div><span class="kicker">Codebase</span><h2>Apps on this bench</h2></div><span class="muted">{{ b.apps|length }} installed</span></div>
+      <div class="app-grid">
+        {% for app in b.apps %}
+        <div class="app-card">
+          <span class="app-glyph">{{ icon('app', 18) }}</span>
+          <div class="app-main"><strong>{{ app }}</strong><small>{% if app == 'frappe' %}Framework (cannot be removed){% else %}Installed in apps/ and available to every site{% endif %}</small></div>
+          {% if app != 'frappe' %}
+          <button class="btn btn-danger-ghost btn-xs" type="button" data-uninstall-app="{{ app }}">Uninstall</button>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><div><span class="kicker">Install</span><h2>Fetch and install an app</h2></div></div>
+      <form id="install-app-form" data-app-form="/api/benches/{{ b.key }}/apps/install">
+        <div class="field-grid three">
+          <label class="field"><span>App name</span><input type="text" name="app_name" placeholder="erpnext" required></label>
+          <label class="field"><span>Branch / tag</span><input type="text" name="app_ref" placeholder="v{{ b.frappe_version.split('.')[0] }} default"></label>
+          <label class="field"><span>Git URL <em>optional</em></span><input type="text" name="app_url" placeholder="https://github.com/org/app"></label>
+        </div>
+        <div class="field">
+          <span>Install on sites</span>
+          <div class="chip-check-row">
+            {% for site in b.sites %}
+            <label class="check chip-check"><input type="checkbox" name="sites" value="{{ site.name }}" checked> {{ site.name }}</label>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="btn-row mt">
+          <button class="btn btn-primary" type="submit">{{ icon('download', 15) }} Fetch + install</button>
+          <span class="muted">For pinned benches, use the matching app tag (for example <code>erpnext:v15.47.5</code>).</span>
+        </div>
+      </form>
+      <div class="divider"></div>
+      <div class="quick-apps">
+        <span class="muted">Quick fill:</span>
+        {% for app, ref in [('erpnext', 'v15.47.5'), ('hrms', 'v15.37.2'), ('payments', ''), ('crm', ''), ('helpdesk', ''), ('education', '')] %}
+        <button class="chip chip-btn" type="button" data-fill-app="{{ app }}" data-fill-ref="{{ ref }}">{{ app }}</button>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="tab-panel" data-panel="backups">
+    <div class="split-2">
+      <div class="panel">
+        <div class="panel-head"><div><span class="kicker">Create</span><h2>Backup database + files</h2></div></div>
+        <form data-api-form="/api/benches/{{ b.key }}/backups" data-after-job="refresh">
+          <div class="field">
+            <span>Sites</span>
+            <div class="chip-check-row">
+              {% for site in b.sites %}
+              <label class="check chip-check"><input type="checkbox" name="sites" value="{{ site.name }}" checked> {{ site.name }}</label>
+              {% endfor %}
+            </div>
+          </div>
+          <label class="check mt"><input type="checkbox" name="with_files" value="true" checked> Include public and private files</label>
+          <button class="btn btn-primary mt" type="submit">{{ icon('archive', 15) }} Create backup</button>
+        </form>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><div><span class="kicker">Restore</span><h2>Restore a backup</h2></div></div>
+        <form data-api-form="/api/benches/{{ b.key }}/restore" id="restore-existing-form" data-json-submit>
+          <div class="field-grid two">
+            <label class="field"><span>Stored backup</span>
+              <select name="backup_id">
+                <option value="">Choose…</option>
+                {% for bk in backups %}
+                <option value="{{ bk.id }}">{{ bk.site }} · {{ bk.created_at[:16] }} · {{ bk.size_human }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <label class="field"><span>Restore into site</span>
+              <select name="site">
+                {% for site in b.sites %}<option value="{{ site.name }}">{{ site.name }}</option>{% endfor %}
+              </select>
+            </label>
+          </div>
+          <button class="btn btn-danger-ghost mt" type="submit">{{ icon('upload', 15) }} Restore stored backup</button>
+        </form>
+        <div class="divider"></div>
+        <form data-upload-form="/api/benches/{{ b.key }}/restore" enctype="multipart/form-data">
+          <div class="field-grid two">
+            <label class="field"><span>Database file</span><input type="file" name="database" accept=".sql,.gz,.bz2" required></label>
+            <label class="field"><span>Target site</span>
+              <select name="site">{% for site in b.sites %}<option value="{{ site.name }}">{{ site.name }}</option>{% endfor %}</select>
+            </label>
+          </div>
+          <div class="field-grid two">
+            <label class="field"><span>Public files <em>optional</em></span><input type="file" name="public_files" accept=".tar,.gz,.tgz"></label>
+            <label class="field"><span>Private files <em>optional</em></span><input type="file" name="private_files" accept=".tar,.gz,.tgz"></label>
+          </div>
+          <button class="btn btn-danger-ghost mt" type="submit">{{ icon('upload', 15) }} Upload + restore</button>
+        </form>
+        <div class="callout callout-warn mt">{{ icon('warning', 16) }}<div>Restoring replaces the target database and files. The manager stops the app stack first, then runs migrate and clears cache.</div></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><div><span class="kicker">Archive</span><h2>Stored backups</h2></div><span class="muted">{{ backups|length }} sets</span></div>
+      {% if backups %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>Created</th><th>Site</th><th>Size</th><th>Contents</th><th class="right">Actions</th></tr></thead>
+          <tbody>
+            {% for bk in backups %}
+            <tr>
+              <td><div class="cell-title">{{ bk.created_at[:16].replace('T', ' ') }}</div><span class="subtle mono">{{ bk.id }}</span></td>
+              <td><code>{{ bk.site }}</code></td>
+              <td>{{ bk.size_human }}</td>
+              <td>
+                <div class="chip-row">
+                  {% if bk.database %}<a class="chip chip-link" href="/api/benches/{{ b.key }}/backups/{{ bk.id }}/download/{{ bk.database }}">{{ icon('database', 12) }} db</a>{% endif %}
+                  {% if bk.public_files %}<a class="chip chip-link" href="/api/benches/{{ b.key }}/backups/{{ bk.id }}/download/{{ bk.public_files }}">{{ icon('download', 12) }} public</a>{% endif %}
+                  {% if bk.private_files %}<a class="chip chip-link" href="/api/benches/{{ b.key }}/backups/{{ bk.id }}/download/{{ bk.private_files }}">{{ icon('download', 12) }} private</a>{% endif %}
+                  {% if bk.site_config %}<a class="chip chip-link" href="/api/benches/{{ b.key }}/backups/{{ bk.id }}/download/{{ bk.site_config }}">{{ icon('settings', 12) }} config</a>{% endif %}
+                </div>
+              </td>
+              <td class="right">
+                <div class="btn-row end">
+                  <button class="btn btn-ghost btn-xs" type="button" data-restore-backup="{{ bk.id }}" data-restore-site="{{ bk.site }}">Restore</button>
+                  <button class="btn btn-danger-ghost btn-xs" type="button" data-delete-backup="{{ bk.id }}">Delete</button>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty-inline">{{ icon('archive', 22) }}<span>No backups yet. Create one before upgrading, migrating or deleting this bench.</span></div>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="tab-panel" data-panel="logs">
+    <div class="log-layout">
+      <div class="panel log-list-panel">
+        <div class="panel-head"><div><span class="kicker">Files</span><h2>Logs</h2></div></div>
+        <div class="log-list" id="log-list">
+          {% for log in logs %}
+          <button class="log-item" type="button" data-log-path="{{ log.path }}" data-log-name="{{ log.name }}">
+            <span class="log-group">{{ log.group }}</span>
+            <strong>{{ log.name }}</strong>
+            <small>{{ log.size_human }} · {{ log.mtime[:16].replace('T', ' ') }}</small>
+          </button>
+          {% endfor %}
+          {% if not logs %}<div class="muted pad">No log files yet.</div>{% endif %}
+        </div>
+      </div>
+      <div class="panel log-view-panel">
+        <div class="panel-head">
+          <div><span class="kicker">Tail</span><h2 id="log-title">Select a log</h2></div>
+          <button class="btn btn-ghost btn-sm" type="button" data-open-stack-log="{{ b.key }}">{{ icon('terminal', 14) }} Stack log</button>
+        </div>
+        <pre class="log-view" id="log-view">Choose a log file on the left to view its last 250 lines.</pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="tab-panel" data-panel="maintenance">
+    <div class="action-grid">
+      <article class="action-card">
+        <span class="action-icon">{{ icon('rotate') }}</span>
+        <div><h3>Migrate all sites</h3><p>Run <code>bench migrate</code> on every site in this bench.</p></div>
+        <button class="btn btn-ghost btn-sm" type="button" data-api="/api/benches/{{ b.key }}/migrate" data-body='{}'>Run migrate</button>
+      </article>
+      <article class="action-card">
+        <span class="action-icon">{{ icon('bolt') }}</span>
+        <div><h3>Clear caches</h3><p>Clear Redis and site caches for all sites.</p></div>
+        <button class="btn btn-ghost btn-sm" type="button" data-api="/api/benches/{{ b.key }}/clear-cache" data-body='{}'>Clear cache</button>
+      </article>
+      <article class="action-card">
+        <span class="action-icon">{{ icon('cpu') }}</span>
+        <div><h3>Build assets</h3><p>Rebuild JS/CSS bundles for every app.</p></div>
+        <button class="btn btn-ghost btn-sm" type="button" data-api="/api/benches/{{ b.key }}/build" data-body='{}'>Build assets</button>
+      </article>
+      <article class="action-card">
+        <span class="action-icon">{{ icon('clock') }}</span>
+        <div><h3>Enable schedulers</h3><p>Turn background schedulers on for all sites.</p></div>
+        <button class="btn btn-ghost btn-sm" type="button" data-api="/api/benches/{{ b.key }}/scheduler" data-body='{"enable":true}'>Enable</button>
+      </article>
+      <article class="action-card">
+        <span class="action-icon">{{ icon('stop') }}</span>
+        <div><h3>Disable schedulers</h3><p>Pause background jobs for all sites.</p></div>
+        <button class="btn btn-ghost btn-sm" type="button" data-api="/api/benches/{{ b.key }}/scheduler" data-body='{"enable":false}'>Disable</button>
+      </article>
+      <article class="action-card">
+        <span class="action-icon">{{ icon('key') }}</span>
+        <div><h3>Credentials</h3><p>Reveal Administrator and database passwords.</p></div>
+        <button class="btn btn-ghost btn-sm" type="button" data-credentials="{{ b.key }}">Reveal</button>
+      </article>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head"><div><span class="kicker">Manifest</span><h2>Manager metadata</h2></div></div>
+      <div class="kv-list compact">
+        <div><span>Source</span><code>{{ b.source }}</code></div>
+        <div><span>Bench key</span><code>{{ b.key }}</code></div>
+        <div><span>Manifest</span><code>{{ settings.state_file }}</code></div>
+        <div><span>Secrets</span><code>{{ settings.secrets_file }}</code></div>
+        <div><span>Backups</span><code>{{ settings.backups_dir / b.key }}</code></div>
+      </div>
+    </div>
+
+    <div class="panel danger-zone">
+      <div class="panel-head"><div><span class="kicker">Danger zone</span><h2>Delete this bench</h2></div></div>
+      <p>This stops the stack, removes the systemd units, deletes <code>{{ b.dir }}</code>, its MariaDB datadir, Redis data and secrets. Stored manager backups are kept unless you opt to purge them.</p>
+      <form class="inline-form" id="delete-bench-form">
+        <label class="check"><input type="checkbox" name="make_backup" checked> Create a safety backup first</label>
+        <label class="check"><input type="checkbox" name="purge_backups"> Also purge stored backups</label>
+        <label class="field grow"><span>Type <code>{{ b.key }}</code> to confirm</span><input type="text" name="confirm" placeholder="{{ b.key }}" autocomplete="off"></label>
+        <button class="btn btn-danger" type="button" data-delete-bench="{{ b.key }}">{{ icon('trash', 15) }} Delete bench</button>
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Dashboard · {{ app_name }}{% endblock %}
+{% block kicker %}Control room{% endblock %}
+{% block page_title %}Benches{% endblock %}
+{% block actions %}
+  <a class="btn btn-primary" href="/benches/new">{{ icon('plus', 16) }} New bench</a>
+{% endblock %}
+
+{% block content %}
+<section class="summary-grid">
+  <article class="summary-card">
+    <span class="summary-icon accent">{{ icon('server') }}</span>
+    <div><strong>{{ summary.benches }}</strong><span>Benches</span></div>
+    <small>Fully isolated stacks</small>
+  </article>
+  <article class="summary-card">
+    <span class="summary-icon sky">{{ icon('site') }}</span>
+    <div><strong>{{ summary.sites }}</strong><span>Sites</span></div>
+    <small>Across every bench</small>
+  </article>
+  <article class="summary-card">
+    <span class="summary-icon lime">{{ icon('activity') }}</span>
+    <div><strong>{{ summary.healthy }}<em>/{{ summary.benches }}</em></strong><span>DB + Redis healthy</span></div>
+    <small>MariaDB and both Redis units</small>
+  </article>
+  <article class="summary-card">
+    <span class="summary-icon violet">{{ icon('play') }}</span>
+    <div><strong>{{ summary.running }}</strong><span>App stacks running</span></div>
+    <small>Web, Socket.IO, worker, scheduler</small>
+  </article>
+</section>
+
+<div class="section-head">
+  <div>
+    <h2>Your benches</h2>
+    <p>One isolated Python, Node, MariaDB, Redis pair and port range per bench.</p>
+  </div>
+  <div class="legend">
+    <span><i class="dot ok"></i> healthy</span>
+    <span><i class="dot warn"></i> partial</span>
+    <span><i class="dot bad"></i> down</span>
+  </div>
+</div>
+
+{% if benches %}
+<section class="bench-grid" id="bench-grid">
+  {% for b in benches %}
+  {% set st = b.status %}
+  {% set running = st.stack.running %}
+  {% set healthy = st.services_ok %}
+  <article class="bench-card {{ 'is-running' if running else '' }}" data-live-bench="{{ b.key }}">
+    <div class="bench-card-top">
+      <div class="bench-identity">
+        <span class="bench-glyph">{{ icon('server', 20) }}</span>
+        <div>
+          <h3>{{ b.key }}<span>-bench</span></h3>
+          <div class="bench-sub">
+            <span class="badge badge-version">{{ b.frappe_ref or ('Frappe ' + b.frappe_version) }}</span>
+            {% if b.preset %}<span class="badge">{{ b.preset }}</span>{% endif %}
+            {% if b.missing %}<span class="badge badge-danger">missing data</span>{% endif %}
+          </div>
+        </div>
+      </div>
+      <span class="state-pill {{ 'ok' if running else 'idle' }}" data-bench-state="{{ b.key }}">
+        <span class="dot"></span><span data-bench-state-label>{{ 'stack running' if running else 'stack stopped' }}</span>
+      </span>
+    </div>
+
+    <div class="bench-services">
+      {% for role, label in [('db','MariaDB'), ('cache','Redis cache'), ('queue','Redis queue')] %}
+      {% set unit = st.units[role] %}
+      <span class="service {{ 'ok' if unit.active == 'active' else 'bad' }}" title="{{ unit.unit }} · {{ unit.enabled }}">
+        <span class="dot"></span>{{ label }}
+      </span>
+      {% endfor %}
+      <span class="service {{ 'ok' if st.web_open else 'bad' }}">
+        <span class="dot"></span>Web :{{ b.ports.web }}
+      </span>
+    </div>
+
+    <div class="bench-facts">
+      <div><span>Frappe</span><strong>{{ b.frappe_version or '—' }}</strong></div>
+      <div><span>Python</span><strong>{{ b.python or '—' }}</strong></div>
+      <div><span>Node</span><strong>{{ b.node or '—' }}</strong></div>
+      <div><span>MariaDB</span><strong>{{ b.mariadb or '—' }}</strong></div>
+    </div>
+
+    <div class="bench-apps">
+      {% for app in b.apps[:5] %}<span class="chip">{{ app }}</span>{% endfor %}
+      {% if b.apps|length > 5 %}<span class="chip chip-muted">+{{ b.apps|length - 5 }}</span>{% endif %}
+      {% if not b.apps %}<span class="chip chip-muted">frappe</span>{% endif %}
+      <span class="chip chip-link">{{ b.site_count }} site{{ '' if b.site_count == 1 else 's' }}</span>
+    </div>
+
+    <div class="bench-card-foot">
+      <a class="btn btn-ghost btn-sm" href="/benches/{{ b.key }}">Manage {{ icon('chevron-right', 14) }}</a>
+      <div class="btn-row">
+        {% if running %}
+        <button class="btn btn-ghost btn-sm" type="button" data-api="/api/benches/{{ b.key }}/stack/stop" data-body='{}' data-reload="1">{{ icon('stop', 14) }} Stop</button>
+        {% else %}
+        <button class="btn btn-ghost btn-sm" type="button" data-api="/api/benches/{{ b.key }}/stack/start" data-body='{}' data-reload="1">{{ icon('play', 14) }} Start</button>
+        {% endif %}
+        <a class="btn btn-sm {{ 'btn-primary' if st.web_open else 'btn-ghost' }}" href="{{ b.web_url }}" target="_blank" rel="noreferrer">{{ icon('external', 14) }} Open</a>
+      </div>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% else %}
+<section class="empty-state">
+  <span class="empty-icon">{{ icon('spark', 30) }}</span>
+  <h2>No benches yet</h2>
+  <p>Create your first isolated Frappe stack. The manager picks free ports, provisions MariaDB + Redis, initialises the framework and installs your apps.</p>
+  <a class="btn btn-primary" href="/benches/new">{{ icon('plus', 16) }} Create a bench</a>
+</section>
+{% endif %}
+
+<section class="dash-split">
+  <div class="panel">
+    <div class="panel-head">
+      <div><span class="kicker">Activity</span><h2>Recent jobs</h2></div>
+      <a class="btn btn-ghost btn-sm" href="/jobs">All activity {{ icon('chevron-right', 14) }}</a>
+    </div>
+    <div class="activity-list">
+      {% for job in jobs %}
+      <a class="activity-item" href="/jobs/{{ job.id }}">
+        <span class="activity-status {{ job.status }}">{{ icon('check' if job.status == 'success' else ('x' if job.status in ['failed','cancelled'] else 'clock'), 14) }}</span>
+        <div>
+          <strong>{{ job.title }}</strong>
+          <span>{{ job.created_at[11:16] if job.created_at else '' }} · {{ job.kind }}{% if job.bench %} · {{ job.bench }}-bench{% endif %}</span>
+        </div>
+        <span class="mono subtle">{{ job.status }}</span>
+      </a>
+      {% endfor %}
+      {% if not jobs %}<div class="muted pad">No jobs yet. Actions and their logs will appear here.</div>{% endif %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <div><span class="kicker">Runtime</span><h2>Host snapshot</h2></div>
+    </div>
+    <div class="kv-list">
+      <div><span>Install root</span><code>{{ settings.root }}</code></div>
+      <div><span>Bench CLI</span><code>{{ settings.bench_cli }}</code></div>
+      <div><span>MariaDB runtimes</span><code>{{ settings.mariadb_runtime }}</code></div>
+      <div><span>Secrets</span><code>{{ settings.secrets_file }}</code></div>
+      <div><span>Manager state</span><code>{{ settings.manager_dir }}</code></div>
+    </div>
+    <div class="helper-line {{ 'ok' if helper_ok else 'warn' }}">
+      <span class="dot"></span>
+      {{ 'Root helper active — full control available.' if helper_ok else 'Root helper locked — run ./manager.sh --install-sudoers.' }}
+    </div>
+  </div>
+</section>
+{% endblock %}

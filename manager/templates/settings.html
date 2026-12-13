@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Settings · {{ app_name }}{% endblock %}
+{% block kicker %}System{% endblock %}
+{% block page_title %}Settings{% endblock %}
+{% block actions %}<a class="btn btn-ghost" href="/">{{ icon('dashboard', 16) }} Dashboard</a>{% endblock %}
+
+{% block content %}
+<div class="settings-grid">
+  <section class="panel">
+    <div class="panel-head"><div><span class="kicker">Access</span><h2>Root helper</h2></div>
+      <span class="status-pill {{ 'status-success' if helper_ok else 'status-failed' }}"><span class="dot"></span>{{ 'authorized' if helper_ok else 'locked' }}</span>
+    </div>
+    <p>The web UI runs as <code>{{ settings.user }}</code>. Starting, stopping, creating and deleting systemd services goes through a narrow root helper. Install it once:</p>
+    <div class="command-line"><code>./manager.sh --install-sudoers</code><button class="icon-btn" type="button" data-copy="./manager.sh --install-sudoers">{{ icon('copy', 15) }}</button></div>
+    <p class="subtle">{{ helper_detail }}</p>
+    <button class="btn btn-ghost btn-sm" type="button" data-api="/api/helper/check" data-reload="1">{{ icon('refresh', 14) }} Re-check helper</button>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><div><span class="kicker">Bind</span><h2>Manager server</h2></div></div>
+    <div class="kv-list compact">
+      <div><span>URL</span><code>http://{{ settings.host }}:{{ settings.port }}</code></div>
+      <div><span>Bind address</span><code>{{ settings.host }}</code></div>
+      <div><span>Authentication</span><code>{{ 'HTTP Basic enabled' if settings.password else 'local only, no password' }}</code></div>
+      <div><span>Max upload</span><code>{{ settings.max_upload_mb }} MB</code></div>
+      <div><span>Command timeout</span><code>{{ settings.command_timeout }} s</code></div>
+    </div>
+    <div class="callout mt">{{ icon('shield', 16) }}<div>Keep the manager on <code>127.0.0.1</code>. If you bind it to a LAN address, set <code>FM_PASSWORD</code> so the UI is not open to your network.</div></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><div><span class="kicker">Paths</span><h2>Installation</h2></div></div>
+    <div class="kv-list compact">
+      <div><span>Install root</span><code>{{ settings.root }}</code></div>
+      <div><span>Repository</span><code>{{ settings.repo_root }}</code></div>
+      <div><span>Benches</span><code>{{ settings.benches_dir }}</code></div>
+      <div><span>Services</span><code>{{ settings.services_dir }}</code></div>
+      <div><span>Secrets</span><code>{{ settings.secrets_file }}</code></div>
+      <div><span>Manager state</span><code>{{ settings.state_file }}</code></div>
+      <div><span>Backups</span><code>{{ settings.backups_dir }}</code></div>
+      <div><span>Jobs</span><code>{{ settings.jobs_dir }}</code></div>
+      <div><span>Helper</span><code>{{ settings.helper_path }}</code></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><div><span class="kicker">Runtimes</span><h2>Installed toolchains</h2></div></div>
+    <div class="install-list">
+      <div><span>Python (uv)</span>{% for v in versions.python %}<span class="chip">{{ v }}</span>{% endfor %}{% if not versions.python %}<span class="muted">none found</span>{% endif %}</div>
+      <div><span>Node (nvm)</span>{% for v in versions.node %}<span class="chip">{{ v }}</span>{% endfor %}{% if not versions.node %}<span class="muted">none found</span>{% endif %}</div>
+      <div><span>MariaDB</span>{% for v in versions.mariadb %}<span class="chip">{{ v }}</span>{% endfor %}{% if not versions.mariadb %}<span class="muted">none found</span>{% endif %}</div>
+    </div>
+  </section>
+
+  <section class="panel span-2">
+    <div class="panel-head"><div><span class="kicker">Presets</span><h2>Verified build matrix</h2></div><span class="badge">pinned</span></div>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Preset</th><th>Frappe</th><th>Python</th><th>Node</th><th>MariaDB</th><th>Default apps</th></tr></thead>
+        <tbody>
+          {% for key, preset in presets.items() %}
+          <tr>
+            <td><span class="badge badge-version">{{ key }}</span></td>
+            <td><code>{{ preset.frappe_ref }}</code></td>
+            <td><code>{{ preset.python }}</code></td>
+            <td><code>{{ preset.node }}</code></td>
+            <td><code>{{ preset.mariadb }}</code></td>
+            <td>{% for app in preset.apps.split() %}<span class="chip">{{ app }}</span>{% endfor %}{% if not preset.apps %}<span class="muted">frappe only</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel span-2">
+    <div class="panel-head"><div><span class="kicker">Operations</span><h2>Useful commands</h2></div></div>
+    <div class="command-list">
+      <div><span>Start the manager</span><div class="command-line"><code>./manager.sh</code><button class="icon-btn" type="button" data-copy="./manager.sh">{{ icon('copy', 15) }}</button></div></div>
+      <div><span>Custom port</span><div class="command-line"><code>./manager.sh --port 8091</code><button class="icon-btn" type="button" data-copy="./manager.sh --port 8091">{{ icon('copy', 15) }}</button></div></div>
+      <div><span>Check platform plan</span><div class="command-line"><code>./setup.sh --check</code><button class="icon-btn" type="button" data-copy="./setup.sh --check">{{ icon('copy', 15) }}</button></div></div>
+      <div><span>Install manager as a service</span><div class="command-line"><code>./manager.sh --install-service</code><button class="icon-btn" type="button" data-copy="./manager.sh --install-service">{{ icon('copy', 15) }}</button></div></div>
+    </div>
+  </section>
+</div>
+{% endblock %}

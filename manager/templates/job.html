@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ job.title }} · {{ app_name }}{% endblock %}
+{% block kicker %}Job {{ job.id }}{% endblock %}
+{% block page_title %}{{ job.title }}{% endblock %}
+{% block actions %}
+  {% if job.bench %}<a class="btn btn-ghost" href="/benches/{{ job.bench }}">{{ icon('server', 16) }} Open bench</a>{% endif %}
+  <a class="btn btn-ghost" href="/jobs">{{ icon('terminal', 16) }} All activity</a>
+{% endblock %}
+
+{% block content %}
+<div class="job-page" data-job-live="{{ job.id if job.status in ['queued','running'] else '' }}">
+  <div class="job-summary">
+    <span class="status-pill status-{{ job.status }}"><span class="dot"></span>{{ job.status }}</span>
+    <span class="mono subtle">{{ job.kind }}</span>
+    {% if job.bench %}<span class="badge">{{ job.bench }}-bench</span>{% endif %}
+    <span class="subtle">created {{ job.created_at[:19].replace('T', ' ') }}</span>
+    {% if job.started_at %}<span class="subtle">started {{ job.started_at[:19].replace('T', ' ') }}</span>{% endif %}
+    {% if job.ended_at %}<span class="subtle">ended {{ job.ended_at[:19].replace('T', ' ') }}</span>{% endif %}
+  </div>
+  {% if job.status in ['queued','running'] %}
+  <button class="btn btn-danger btn-sm" type="button" data-cancel-job="{{ job.id }}">Cancel job</button>
+  {% endif %}
+  {% if job.error %}<div class="callout callout-danger">{{ icon('warning', 16) }}<div>{{ job.error }}</div></div>{% endif %}
+  <pre class="log-view tall" id="job-page-log">{{ log }}</pre>
+</div>
+{% endblock %}
