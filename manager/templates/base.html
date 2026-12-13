@@ -48,7 +48,7 @@
         </a>
         <span class="nav-label">System</span>
         <a class="nav-link {{ 'active' if page == 'settings' }}" href="/settings">{{ icon('settings') }}<span>Settings</span></a>
-        <a class="nav-link" href="/healthz" target="_blank">{{ icon('activity') }}<span>Health</span>{{ icon('external', 14) }}</a>
+        <a class="nav-link {{ 'active' if page == 'health' }}" href="/health">{{ icon('activity') }}<span>Health</span></a>
       </nav>
 
       <div class="sidebar-foot">

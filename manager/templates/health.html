@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Health · {{ app_name }}{% endblock %}
+{% block kicker %}System{% endblock %}
+{% block page_title %}Health{% endblock %}
+
+{% block content %}
+<section class="summary-grid">
+  <article class="summary-card">
+    <span class="summary-icon accent">{{ icon('server') }}</span>
+    <div><strong>{{ summary.benches }}</strong><span>Benches</span></div>
+    <small>Isolated stacks on this host</small>
+  </article>
+  <article class="summary-card">
+    <span class="summary-icon">{{ icon('database') }}</span>
+    <div><strong>{{ summary.healthy }}<em>/{{ summary.benches }}</em></strong><span>DB + Redis healthy</span></div>
+    <small>MariaDB and both Redis units</small>
+  </article>
+  <article class="summary-card">
+    <span class="summary-icon">{{ icon('play') }}</span>
+    <div><strong>{{ summary.running }}<em>/{{ summary.benches }}</em></strong><span>App stacks running</span></div>
+    <small>Web, Socket.IO, worker, scheduler</small>
+  </article>
+  <article class="summary-card">
+    <span class="summary-icon">{{ icon('external') }}</span>
+    <div><strong>{{ summary.web_open }}<em>/{{ summary.benches }}</em></strong><span>Web ports open</span></div>
+    <small>Sites reachable on their web port</small>
+  </article>
+</section>
+
+<div class="section-head">
+  <div>
+    <h2>Host checks</h2>
+    <p>What the manager can verify about itself and the runtimes before you start or troubleshoot a bench.</p>
+  </div>
+  <div class="legend">
+    <span><i class="dot ok"></i> pass</span>
+    <span><i class="dot warn"></i> warn</span>
+    <span><i class="dot bad"></i> fail</span>
+    <span><i class="dot idle"></i> idle</span>
+  </div>
+</div>
+
+<section class="split-2">
+  <div class="panel">
+    <div class="panel-head">
+      <div><span class="kicker">Checks</span><h2>Manager dependencies</h2></div>
+      <span class="muted">{{ checks_passed }} pass{% if checks_warn %} · {{ checks_warn }} warn{% endif %}{% if checks_bad %} · {{ checks_bad }} fail{% endif %}{% if checks_idle %} · {{ checks_idle }} idle{% endif %}</span>
+    </div>
+    <div class="health-checks">
+      {% for check in checks %}
+      <div class="health-check {{ check.state }}">
+        <span class="dot"></span>
+        <div>
+          <strong>{{ check.label }}</strong>
+          <small>{{ check.detail }}</small>
+        </div>
+        <span class="verdict">{{ check.verdict }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-head">
+      <div><span class="kicker">Host</span><h2>Runtime and disk</h2></div>
+    </div>
+    <div class="kv-list compact">
+      <div><span>Manager</span><code>v{{ app_version }} · checked {{ now }}</code></div>
+      <div><span>Install root</span><code>{{ settings.root }}</code></div>
+      <div><span>Bench CLI</span><code>{{ settings.bench_cli }}</code></div>
+      <div><span>MariaDB</span><code>{{ runtimes|join(', ') if runtimes else 'none installed' }}</code></div>
+      <div><span>Secrets</span><code>{{ settings.secrets_file }}</code></div>
+      <div><span>Manifest</span><code>{{ settings.state_file }}</code></div>
+    </div>
+    {% if disk %}
+    <div class="disk-line">
+      <span>Filesystem</span>
+      <div class="usage-track disk"><i style="width: {{ disk.percent }}%"></i></div>
+      <strong>{{ disk.percent }}% used</strong>
+    </div>
+    <p class="subtle mt">{{ disk.free_human }} free of {{ disk.total_human }} on the install root.</p>
+    {% endif %}
+  </div>
+</section>
+
+<div class="section-head">
+  <div>
+    <h2>Bench health</h2>
+    <p>Live probes against each bench's three systemd units, its database, web and Socket.IO ports, and the running app stack.</p>
+  </div>
+  <span class="muted">{{ summary.healthy }} of {{ summary.benches }} healthy</span>
+</div>
+
+{% if benches %}
+<section class="health-register">
+  {% for b in benches %}
+  {% set h = b.health %}
+  <article class="health-row is-{{ h.state }}">
+    <div class="health-ident">
+      <a class="health-name" href="/benches/{{ b.key }}">{{ b.key }}<span>-bench</span></a>
+      <div class="bench-sub">
+        <span class="badge badge-version">{{ b.frappe_ref or ('Frappe ' + b.frappe_version) }}</span>
+        {% if b.preset %}<span class="badge">{{ b.preset }}</span>{% endif %}
+        {% if b.missing %}<span class="badge badge-danger">missing data</span>{% endif %}
+      </div>
+      <span class="state-pill {{ h.state }}"><span class="dot"></span>{{ h.state_label }}</span>
+    </div>
+
+    <div class="health-strip">
+      {% for probe in h.probes %}
+      <div class="health-cell {{ 'ok' if probe.ok else 'bad' }}" title="{{ probe.label }} · {{ probe.detail }}">
+        <span class="health-icon">{{ icon(probe.icon, 16) }}</span>
+        <div><strong>{{ probe.label }}</strong><span>{{ probe.detail }}</span></div>
+        <span class="dot"></span>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="health-actions">
+      <span class="subtle mono">{{ h.passed }}/{{ h.total }} probes</span>
+      <a class="btn btn-ghost btn-xs" href="/benches/{{ b.key }}">Manage {{ icon('chevron-right', 13) }}</a>
+    </div>
+  </article>
+  {% endfor %}
+</section>
+{% else %}
+<section class="empty-state">
+  <span class="empty-icon">{{ icon('activity', 30) }}</span>
+  <h2>No benches to probe</h2>
+  <p>The host checks above still run. Create a bench to see its units, ports and app stack reported here.</p>
+  <a class="btn btn-primary" href="/benches/new">{{ icon('plus', 16) }} Create a bench</a>
+</section>
+{% endif %}
+
+<p class="health-raw">For uptime checks and scripts, <a href="/healthz" target="_blank" rel="noreferrer">/healthz</a> returns the manager liveness check as JSON. This page runs live probes each time it loads.</p>
+{% endblock %}

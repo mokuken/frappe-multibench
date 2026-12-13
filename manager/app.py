@@ -118,6 +118,196 @@ def _dashboard_context(request: Request) -> dict[str, Any]:
     }
 
 
+def _human_bytes(value: int) -> str:
+    number = float(max(0, value))
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if number < 1024 or unit == "TB":
+            return f"{number:.1f} {unit}" if unit != "B" else f"{int(number)} B"
+        number /= 1024
+    return f"{value} B"
+
+
+def _bench_health(bench: dict[str, Any]) -> dict[str, Any]:
+    """Turn one bench status into the labelled probes the Health page draws."""
+    st = bench["status"]
+    ports = bench.get("ports", {})
+    units = st.get("units", {})
+    stack = st.get("stack", {})
+
+    def unit_probe(role: str, label: str, icon_name: str, ping: bool | None = None) -> dict[str, Any]:
+        unit = units.get(role, {})
+        detail = f"{unit.get('active', 'unknown')} · {unit.get('enabled', 'unknown')}"
+        if ping is not None:
+            detail = f"{'PONG' if ping else 'no reply'} · {detail}"
+        return {
+            "key": role,
+            "label": label,
+            "icon": icon_name,
+            "ok": unit.get("active") == "active" and ping is not False,
+            "detail": detail,
+            "port": ports.get(role, 0),
+        }
+
+    probes = [
+        unit_probe("db", "MariaDB", "database"),
+        unit_probe("cache", "Redis cache", "bolt", st.get("redis_cache")),
+        unit_probe("queue", "Redis queue", "queue", st.get("redis_queue")),
+        {
+            "key": "db_port",
+            "label": "DB port",
+            "icon": "link",
+            "ok": bool(st.get("db_open")),
+            "detail": f"127.0.0.1:{ports.get('db', '—')}",
+            "port": ports.get("db", 0),
+        },
+        {
+            "key": "web_port",
+            "label": "Web port",
+            "icon": "external",
+            "ok": bool(st.get("web_open")),
+            "detail": f"127.0.0.1:{ports.get('web', '—')}",
+            "port": ports.get("web", 0),
+        },
+        {
+            "key": "socketio_port",
+            "label": "Socket.IO",
+            "icon": "activity",
+            "ok": bool(st.get("socketio_open")),
+            "detail": f"127.0.0.1:{ports.get('socketio', '—')}",
+            "port": ports.get("socketio", 0),
+        },
+        {
+            "key": "stack",
+            "label": "App stack",
+            "icon": "play",
+            "ok": bool(stack.get("running")),
+            "detail": f"pid {stack.get('pid')}" if stack.get("running") else "not running",
+            "port": 0,
+        },
+    ]
+    passed = sum(1 for probe in probes if probe["ok"])
+    stack_running = bool(stack.get("running"))
+    if not st.get("services_ok"):
+        state, state_label = "bad", "services down"
+    elif stack_running and st.get("web_open"):
+        state, state_label = "ok", "serving"
+    elif stack_running:
+        state, state_label = "warn", "web down"
+    else:
+        state, state_label = "idle", "stack stopped"
+    return {
+        "probes": probes,
+        "passed": passed,
+        "total": len(probes),
+        "state": state,
+        "state_label": state_label,
+    }
+
+
+def _health_context(request: Request) -> dict[str, Any]:
+    records = registry.all(force=True)
+    benches = [_bench_view(record) for record in records]
+    for bench in benches:
+        bench["health"] = _bench_health(bench)
+    helper_ok, helper_detail = helper_available(settings)
+
+    runtimes = (
+        sorted(path.name for path in settings.mariadb_runtime.iterdir() if path.is_dir())
+        if settings.mariadb_runtime.exists()
+        else []
+    )
+    disk: dict[str, Any] | None = None
+    try:
+        usage = shutil.disk_usage(settings.root)
+        disk = {
+            "free_human": _human_bytes(usage.free),
+            "total_human": _human_bytes(usage.total),
+            "percent": round((usage.used / usage.total) * 100, 1) if usage.total else 0,
+        }
+    except OSError:
+        disk = None
+
+    def check(label: str, state: str, detail: str) -> dict[str, Any]:
+        return {
+            "label": label,
+            "state": state,
+            "verdict": {"ok": "pass", "warn": "warn", "bad": "fail", "idle": "idle"}[state],
+            "detail": detail,
+        }
+
+    checks = [
+        check("Manager process", "ok", f"v{APP_VERSION} · serving this page"),
+        check(
+            "Root helper",
+            "ok" if helper_ok else "warn",
+            helper_detail if helper_ok else f"{helper_detail} · view-only until installed",
+        ),
+        check(
+            "Bench CLI",
+            "ok" if settings.bench_cli.exists() else "bad",
+            str(settings.bench_cli)
+            if settings.bench_cli.exists()
+            else f"not installed at {settings.bench_cli} · run ./setup.sh",
+        ),
+        check(
+            "MariaDB runtimes",
+            "ok" if runtimes else ("warn" if benches else "idle"),
+            ", ".join(runtimes) if runtimes else f"none under {settings.mariadb_runtime}",
+        ),
+        check(
+            "Secrets store",
+            "ok" if settings.secrets_file.exists() else "idle",
+            str(settings.secrets_file)
+            + ("" if settings.secrets_file.exists() else " · created with the first bench"),
+        ),
+        check(
+            "Manager manifest",
+            "ok" if settings.state_file.exists() else "idle",
+            str(settings.state_file)
+            + ("" if settings.state_file.exists() else " · written with the first bench"),
+        ),
+    ]
+    if disk is not None:
+        percent = disk["percent"]
+        checks.append(
+            check(
+                "Disk space",
+                "ok" if percent < 85 else ("warn" if percent < 95 else "bad"),
+                f"{disk['free_human']} free of {disk['total_human']} · {percent}% used",
+            )
+        )
+
+    healthy = sum(1 for bench in benches if bench["status"].get("services_ok"))
+    running = sum(1 for bench in benches if bench["status"].get("stack", {}).get("running"))
+    web_open = sum(1 for bench in benches if bench["status"].get("web_open"))
+    passed_checks = sum(1 for item in checks if item["state"] == "ok")
+    warn_checks = sum(1 for item in checks if item["state"] == "warn")
+    bad_checks = sum(1 for item in checks if item["state"] == "bad")
+    idle_checks = sum(1 for item in checks if item["state"] == "idle")
+
+    return {
+        "request": request,
+        "page": "health",
+        "benches": benches,
+        "summary": {
+            "benches": len(benches),
+            "healthy": healthy,
+            "running": running,
+            "web_open": web_open,
+        },
+        "checks": checks,
+        "checks_passed": passed_checks,
+        "checks_warn": warn_checks,
+        "checks_bad": bad_checks,
+        "checks_idle": idle_checks,
+        "checks_total": len(checks),
+        "runtimes": runtimes,
+        "disk": disk,
+        "helper_ok": helper_ok,
+        "helper_detail": helper_detail,
+    }
+
+
 def _render(request: Request, template: str, context: dict[str, Any], status_code: int = 200) -> HTMLResponse:
     base = {
         "request": request,
@@ -330,6 +520,11 @@ async def settings_page(request: Request):
             "versions": versions,
         },
     )
+
+
+@app.get("/health", response_class=HTMLResponse)
+async def health_page(request: Request):
+    return _render(request, "health.html", _health_context(request))
 
 
 @app.get("/healthz")

@@ -259,8 +259,10 @@ The manager core has a stdlib test suite:
 .venv/bin/python -m unittest discover -s tests
 ```
 
-Bench health is reported live in the UI: `bench version`, MariaDB and Redis
-unit status, site reachability, scheduler state and isolated ports. Backups and
+Bench health is reported live in the UI on the Health page (`/health`):
+`bench version`, MariaDB and Redis unit status, database/web/Socket.IO port
+reachability, app-stack state, host dependency checks and disk space.
+`/healthz` returns the manager liveness check as JSON for scripts. Backups and
 restores run as tracked background jobs with redacted logs.
 
 ---

@@ -128,6 +128,7 @@ sudo systemctl disable --now frappe-manager
 | **Bench** (`/benches/<key>`) | Overview, apps, sites, maintenance, backups, logs and credentials for one bench. |
 | **Jobs** (`/jobs`) | All background jobs with status and redacted output. |
 | **Job** (`/jobs/<id>`) | Live log stream for one job, with cancel. |
+| **Health** (`/health`) | Host checks, disk, and every bench's systemd units and ports; `/healthz` stays available as JSON for scripts. |
 | **Settings** (`/settings`) | Resolved paths, helper status, installed runtimes and environment. |
 
 Confirmations are required for destructive actions (delete bench, drop site,
@@ -267,7 +268,7 @@ manager/
   backups.py      backup/restore pipelines, backup metadata
   ops.py          create/delete bench, apps, sites, maintenance
   privhelper.sh   validated root helper (installed by --install-sudoers)
-  templates/      Jinja2 pages (base, dashboard, new_bench, bench, jobs, job, settings)
+  templates/      Jinja2 pages (base, dashboard, new_bench, bench, jobs, job, health, settings)
   static/         fm.css + fm.js (all UI behaviour)
 ```
 
@@ -281,7 +282,7 @@ intentionally-missing benches survive restarts.
 The UI is built on a small JSON API (all paths under the manager origin):
 
 ```
-GET  /healthz
+GET  /healthz                                   manager liveness as JSON
 GET  /api/status
 GET  /api/benches
 POST /api/benches
