@@ -3,9 +3,6 @@
 {% block title %}Dashboard · {{ app_name }}{% endblock %}
 {% block kicker %}Control room{% endblock %}
 {% block page_title %}Dashboard{% endblock %}
-{% block actions %}
-  <a class="btn btn-primary" href="/benches/new">{{ icon('plus', 16) }} New bench</a>
-{% endblock %}
 
 {% block content %}
 <section class="summary-grid">
@@ -101,7 +98,11 @@
         {% else %}
         <button class="btn btn-ghost btn-sm" type="button" data-api="/api/benches/{{ b.key }}/stack/start" data-body='{}' data-reload="1">{{ icon('play', 14) }} Start</button>
         {% endif %}
-        <a class="btn btn-sm {{ 'btn-primary' if st.web_open else 'btn-ghost' }}" href="{{ b.web_url }}" target="_blank" rel="noreferrer">{{ icon('external', 14) }} Open</a>
+        {% if st.web_open %}
+        <a class="btn btn-primary btn-sm" href="{{ b.web_url }}" target="_blank" rel="noreferrer">{{ icon('external', 14) }} Open</a>
+        {% else %}
+        <button class="btn btn-ghost btn-sm" type="button" disabled title="Start the stack to open the site">{{ icon('external', 14) }} Site down</button>
+        {% endif %}
       </div>
     </div>
   </article>

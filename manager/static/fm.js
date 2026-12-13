@@ -868,7 +868,9 @@
       if (!benchKey) return;
       const select = document.createElement("select");
       select.name = "site";
-      const options = $$(".tab-panel[data-panel='sites'] .data-table tbody tr .cell-title a").map((a) => a.textContent.trim());
+      const options = $$(".tab-panel[data-panel='sites'] .data-table tbody tr")
+        .map((row) => row.dataset.siteName)
+        .filter(Boolean);
       if (!options.length) options.push(suggested);
       options.filter(Boolean).forEach((name) => {
         const option = document.createElement("option");

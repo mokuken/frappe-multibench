@@ -3,7 +3,6 @@
 {% block title %}Presets · {{ app_name }}{% endblock %}
 {% block kicker %}Provision{% endblock %}
 {% block page_title %}Presets{% endblock %}
-{% block actions %}<a class="btn btn-ghost" href="/">{{ icon('dashboard', 16) }} Dashboard</a>{% endblock %}
 
 {% block content %}
 <div class="matrix-layout">
@@ -57,9 +56,7 @@
         <div><span class="kicker">Custom</span><h2>Your matrices</h2></div>
         <div class="btn-row">
           <span class="badge">{{ custom_presets|length }} saved</span>
-          {% if custom_presets %}
           <button class="btn btn-ghost btn-xs" type="button" data-focus-field="#preset-label">{{ icon('plus', 13) }} Add matrix</button>
-          {% endif %}
         </div>
       </div>
       {% if custom_presets %}
@@ -106,9 +103,8 @@
         <span class="matrix-empty-icon">{{ icon('app', 18) }}</span>
         <div>
           <strong>No custom matrices yet</strong>
-          <p>Copy a verified matrix in the form and adjust its pins, or enter a stack from scratch.</p>
+          <p>Use the form to copy a verified matrix and adjust its pins, or enter a stack from scratch.</p>
         </div>
-        <button class="btn btn-ghost btn-sm" type="button" data-focus-field="#preset-label">{{ icon('plus', 14) }} Add a matrix</button>
       </div>
       {% endif %}
     </section>

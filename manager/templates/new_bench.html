@@ -3,14 +3,13 @@
 {% block title %}New bench · {{ app_name }}{% endblock %}
 {% block kicker %}Provision{% endblock %}
 {% block page_title %}New bench{% endblock %}
-{% block actions %}<a class="btn btn-ghost" href="/">{{ icon('dashboard', 16) }} Dashboard</a>{% endblock %}
 
 {% block content %}
 <form class="create-layout" id="new-bench-form" data-api-form="/api/benches" data-after-job="bench" novalidate>
   <div class="create-main">
     <section class="panel">
       <div class="panel-head">
-        <div><span class="kicker">Step 1</span><h2>Choose a framework preset</h2></div>
+        <div><span class="kicker">Framework</span><h2>Choose a preset</h2></div>
         <span class="badge">pinned runtimes</span>
       </div>
       <div class="preset-grid" id="preset-grid">
@@ -36,7 +35,7 @@
 
     <section class="panel">
       <div class="panel-head">
-        <div><span class="kicker">Step 2</span><h2>Name and site</h2></div>
+        <div><span class="kicker">Identity</span><h2>Name and site</h2></div>
       </div>
       <div class="field-grid two">
         <label class="field">
@@ -72,7 +71,7 @@
 
     <section class="panel">
       <div class="panel-head">
-        <div><span class="kicker">Step 3</span><h2>Apps to install</h2></div>
+        <div><span class="kicker">Apps</span><h2>Apps to install</h2></div>
         <span class="muted">Optional</span>
       </div>
       <div class="app-picker" id="preset-apps"></div>
@@ -101,7 +100,7 @@
 
     <section class="panel">
       <div class="panel-head">
-        <div><span class="kicker">Step 4</span><h2>Advanced</h2></div>
+        <div><span class="kicker">Advanced</span><h2>Runtimes and ports</h2></div>
         <button class="btn btn-ghost btn-sm" type="button" data-toggle-advanced>Show advanced</button>
       </div>
       <div class="advanced" id="advanced" hidden>
