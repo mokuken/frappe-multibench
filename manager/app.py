@@ -20,7 +20,15 @@ from fastapi.templating import Jinja2Templates
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from . import APP_NAME, APP_VERSION, backups, ops
-from .config import PRESETS, Settings, get_settings
+from .config import (
+    PresetError,
+    Settings,
+    all_presets,
+    custom_presets,
+    delete_custom_preset,
+    get_settings,
+    save_custom_preset,
+)
 from .registry import Registry, RegistryError, slugify_key
 from .runner import JobManager
 from .secrets import Secrets, SecretsError
@@ -80,7 +88,7 @@ def _roles() -> list[dict[str, str]]:
 def _bench_view(record, *, include_status: bool = True) -> dict[str, Any]:
     data = record.to_dict()
     data["status"] = bench_status(settings, record) if include_status else {}
-    data["preset_data"] = PRESETS.get(record.preset, {})
+    data["preset_data"] = all_presets(settings).get(record.preset, {})
     data["site_count"] = len(record.sites)
     data["app_count"] = len(record.apps)
     return data
@@ -215,13 +223,14 @@ async def dashboard(request: Request):
 @app.get("/benches/new", response_class=HTMLResponse)
 async def new_bench_page(request: Request):
     ports = registry.allocate_ports()
+    presets = all_presets(settings)
     return _render(
         request,
         "new_bench.html",
         {
             "page": "new",
-            "presets": PRESETS,
-            "default_preset": "v15",
+            "presets": presets,
+            "default_preset": "v15" if "v15" in presets else next(iter(presets), ""),
             "suggested_ports": ports,
             "suggested_key": "",
         },
@@ -242,7 +251,7 @@ async def bench_page(request: Request, key: str):
             "backups": backups.list_backups(settings, key),
             "logs": ops.bench_logs(settings, record),
             "usage": ops.disk_usage(settings, record),
-            "preset": PRESETS.get(record.preset, {}),
+            "preset": all_presets(settings).get(record.preset, {}),
             "helper_detail": helper_detail,
             "helper_ok": helper_ok,
             "roles": _roles(),
@@ -264,6 +273,19 @@ async def job_page(request: Request, job_id: str):
         request,
         "job.html",
         {"page": "jobs", "job": job, "log": jobs.tail(job_id, 1500)},
+    )
+
+
+@app.get("/presets", response_class=HTMLResponse)
+async def presets_page(request: Request):
+    return _render(
+        request,
+        "presets.html",
+        {
+            "page": "presets",
+            "presets": all_presets(settings),
+            "custom_presets": custom_presets(settings),
+        },
     )
 
 
@@ -297,7 +319,6 @@ async def settings_page(request: Request):
             "helper_ok": helper_ok,
             "helper_detail": helper_detail,
             "versions": versions,
-            "presets": PRESETS,
         },
     )
 
@@ -331,6 +352,33 @@ async def api_benches():
     return {"ok": True, "benches": [b.to_dict() for b in registry.all(force=True)]}
 
 
+# ---------------------------------------------------------------------------
+# Build matrices (verified presets + user-defined)
+# ---------------------------------------------------------------------------
+@app.get("/api/presets")
+async def api_presets():
+    return {"ok": True, "presets": all_presets(settings), "custom": custom_presets(settings)}
+
+
+@app.post("/api/presets")
+async def api_create_preset(request: Request):
+    data = await _json_body(request)
+    try:
+        key, preset = save_custom_preset(settings, data)
+    except PresetError as exc:
+        return _json_error(exc)
+    return {"ok": True, "key": key, "preset": preset}
+
+
+@app.post("/api/presets/{key}/delete")
+async def api_delete_preset(key: str):
+    try:
+        delete_custom_preset(settings, key)
+    except PresetError as exc:
+        return _json_error(exc, 404)
+    return {"ok": True, "deleted": key}
+
+
 @app.post("/api/helper/check")
 async def api_helper_check():
     invalidate_helper_cache()
@@ -361,7 +409,7 @@ async def api_create_bench(request: Request):
     }
     return _submit(
         "create",
-        f"Create {req.key}-bench ({PRESETS[req.preset]['label']})",
+        f"Create {req.key}-bench ({all_presets(settings).get(req.preset, {}).get('label', req.preset)})",
         lambda ctx: ops.create_bench(ctx, settings, registry, secrets, req),
         bench=req.key,
         params=params,
@@ -826,6 +874,11 @@ async def api_cancel_job(job_id: str):
 # ---------------------------------------------------------------------------
 @app.exception_handler(RegistryError)
 async def registry_error_handler(request: Request, exc: RegistryError):
+    return _json_error(exc)
+
+
+@app.exception_handler(PresetError)
+async def preset_error_handler(request: Request, exc: PresetError):
     return _json_error(exc)
 
 

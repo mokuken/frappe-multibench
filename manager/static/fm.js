@@ -287,6 +287,7 @@
     btn.addEventListener("click", async () => {
       const url = btn.dataset.api;
       if (!url) return;
+      if (btn.dataset.confirm && !window.confirm(btn.dataset.confirm)) return;
       let body = {};
       if (btn.dataset.body) {
         try {
@@ -550,7 +551,7 @@
     if (!specs.length) {
       const empty = document.createElement("p");
       empty.className = "muted";
-      empty.textContent = "This preset installs Frappe only. Add extra apps below if needed.";
+      empty.textContent = "This preset has no default apps. Add extra apps below if needed.";
       appPicker.append(empty);
       updatePreview();
       return;
@@ -657,15 +658,6 @@
         if (event.key !== "Enter") return;
         event.preventDefault();
         addCustomApp();
-      });
-    });
-    $$("[data-fill-custom-app]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        if (customAppName) customAppName.value = btn.dataset.fillCustomApp || "";
-        if (customAppRef) customAppRef.value = btn.dataset.fillCustomRef || "";
-        if (customAppUrl) customAppUrl.value = "";
-        setAppStatus(`Ready to verify ${btn.dataset.fillCustomApp || "app"}.`, "");
-        customAppName?.focus();
       });
     });
 

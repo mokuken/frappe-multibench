@@ -18,9 +18,9 @@ from typing import Any, Iterable
 from .config import (
     KEY_RE,
     PORT_BASE,
-    PRESETS,
     SITE_RE,
     Settings,
+    all_presets,
     derived_ports,
     preset_for_tag,
 )
@@ -312,18 +312,19 @@ def discover_bench(settings: Settings, bench_dir: Path) -> BenchRecord:
     site = str(common.get("default_site") or (sites[0].name if sites else f"{key}.localhost"))
     frappe_version = _read_version_file(bench_dir)
     frappe_ref = _run_short(["git", "describe", "--tags", "--always"], cwd=bench_dir / "apps" / "frappe")
-    preset = preset_for_tag(frappe_ref) or preset_for_tag(f"v{frappe_version}") or ""
+    presets = all_presets(settings)
+    preset = preset_for_tag(frappe_ref, presets) or preset_for_tag(f"v{frappe_version}", presets) or ""
     if not preset and frappe_version:
         series = frappe_version.split(".", 1)[0]
-        if f"v{series}" in PRESETS:
+        if f"v{series}" in presets:
             preset = f"v{series}"
     python = _read_python_version(bench_dir)
     if not python and preset:
-        python = PRESETS[preset]["python"]
-    node = PRESETS.get(preset, {}).get("node", "")
+        python = presets[preset]["python"]
+    node = presets.get(preset, {}).get("node", "")
     mariadb = _read_db_version(settings.root, key)
     if not mariadb and preset:
-        mariadb = PRESETS[preset]["mariadb"]
+        mariadb = presets[preset]["mariadb"]
     ports = {
         "web": int(common.get("webserver_port") or 0),
         "socketio": int(common.get("socketio_port") or 0),
@@ -343,8 +344,8 @@ def discover_bench(settings: Settings, bench_dir: Path) -> BenchRecord:
         dir=str(bench_dir),
         site=site,
         preset=preset,
-        frappe_ref=frappe_ref or (PRESETS[preset]["frappe_ref"] if preset else ""),
-        frappe_version=frappe_version or (PRESETS[preset]["frappe_version"] if preset else ""),
+        frappe_ref=frappe_ref or (presets[preset]["frappe_ref"] if preset else ""),
+        frappe_version=frappe_version or (presets[preset]["frappe_version"] if preset else ""),
         python=python,
         node=node,
         mariadb=mariadb,

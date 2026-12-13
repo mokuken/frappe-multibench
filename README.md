@@ -114,7 +114,8 @@ Open **http://127.0.0.1:8090**. From there you can:
 - see every bench discovered under `$FRAPPE_ROOT/benches/*-bench`, with version,
   apps, sites, ports and service health;
 - **create** a bench from a verified v13/v14/v15/v16 preset (pinned Python, Node,
-  MariaDB and the standard port layout) or pick values yourself;
+  MariaDB and the standard port layout), from your own saved build matrix, or
+  pick values yourself;
 - **delete** a bench, with a typed confirmation;
 - **start/stop/restart** the stack and the MariaDB + Redis units;
 - **install/uninstall apps** by name, `name:ref`, Git URL, or `url@ref`;
@@ -138,21 +139,26 @@ variables, API, security model and troubleshooting — is in
 
 ## Bench presets
 
-The manager ships four verified presets. They reuse the runtime pins that the
-compatibility fixes were tested against, and allocate a fresh port block for
-each new bench.
+The manager ships four verified presets, each pinned to the newest release of
+its Frappe major. They reuse the runtime pins that the compatibility fixes were
+tested against, and allocate a fresh port block for each new bench.
 
 | Preset | Frappe | Apps | Python (uv) | Node (nvm) | MariaDB |
 |---|---|---|---|---|---|
 | `v13` | 13.58.22 | ERPNext 13.55.2 | 3.10.22 | 16.20.2 | 10.6.28 |
-| `v14` | 14.99.4 | ERPNext 14.70.0, HRMS 14.12.1 | 3.11.18 | 18.20.8 | 10.6.28 |
-| `v15` | 15.51.2 | ERPNext 15.47.5, HRMS 15.37.2 | 3.12.16 | 20.20.2 | 10.6.28 |
-| `v16` | 16.25.0 | Frappe only by default | 3.14.11 | 24.24.0 | 11.8.10 |
+| `v14` | 14.101.1 | ERPNext 14.92.15 | 3.11.18 | 18.20.8 | 10.6.28 |
+| `v15` | 15.130.1 | ERPNext 15.129.0 | 3.12.16 | 20.20.2 | 10.6.28 |
+| `v16` | 16.65.0 | ERPNext 16.63.0 | 3.14.11 | 24.24.0 | 11.8.10 |
 
 You can override the key, Python, Node, MariaDB version, apps and ports in the
 **New bench** form. Add an app by name with an optional branch/tag and Git URL;
 the manager verifies the repository and ref with `git ls-remote` before adding
 it to the list.
+
+Need a combination the verified matrix does not cover? Open **Presets → Add a
+build matrix** to pin your own Frappe ref and runtime versions. Custom matrices
+are stored in `~/frappe/manager/presets.json`, show up next to the verified
+presets on **New bench**, and can be removed again from Settings.
 
 Tooling: `frappe-bench 5.31.1` (installed with `uv tool` on Python 3.12),
 `uv` 0.13.x, `yarn 1.22.22`, distro Redis 8.0.x, wkhtmltopdf 0.12.6.1

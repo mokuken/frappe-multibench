@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Presets · {{ app_name }}{% endblock %}
+{% block kicker %}Provision{% endblock %}
+{% block page_title %}Presets{% endblock %}
+{% block actions %}
+<a class="btn btn-ghost" href="/settings">{{ icon('settings', 16) }} Settings</a>
+<a class="btn btn-primary" href="/benches/new">{{ icon('plus', 16) }} New bench</a>
+{% endblock %}
+
+{% block content %}
+<div class="settings-grid">
+  <section class="panel span-2">
+    <div class="panel-head"><div><span class="kicker">Presets</span><h2>Verified build matrix</h2></div><span class="badge">pinned</span></div>
+    <p class="subtle">Every verified preset pins Frappe to the newest release of that major with matching runtimes. They install ERPNext by default; add or remove apps when you create a bench.</p>
+    <div class="table-wrap">
+      <table class="data-table">
+        <thead><tr><th>Preset</th><th>Frappe</th><th>Python</th><th>Node</th><th>MariaDB</th><th>Default apps</th><th></th></tr></thead>
+        <tbody>
+          {% for key, preset in presets.items() %}
+          <tr>
+            <td><span class="badge badge-version">{{ key }}</span>{% if preset.custom %}<span class="chip">custom</span>{% endif %}</td>
+            <td><code>{{ preset.frappe_ref }}</code></td>
+            <td><code>{{ preset.python }}</code></td>
+            <td><code>{{ preset.node }}</code></td>
+            <td><code>{{ preset.mariadb }}</code></td>
+            <td>{% for app in preset.apps.split() %}<span class="chip">{{ app }}</span>{% endfor %}{% if not preset.apps %}<span class="muted">frappe only</span>{% endif %}</td>
+            <td>{% if preset.custom %}<button class="icon-btn" type="button" title="Remove custom matrix" aria-label="Remove {{ preset.label }}" data-api="/api/presets/{{ key }}/delete" data-reload="1" data-confirm="Remove the {{ preset.label }} build matrix?">{{ icon('trash', 15) }}</button>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel span-2">
+    <div class="panel-head"><div><span class="kicker">Custom</span><h2>Add a build matrix</h2></div><span class="badge">{{ custom_presets|length }} saved</span></div>
+    <p class="subtle">Pin your own combination of Frappe ref and runtimes. Custom matrices appear alongside the verified presets when you create a bench.</p>
+    <form data-api-form="/api/presets" data-after-job="refresh" novalidate>
+      <div class="field-grid three">
+        <label class="field">
+          <span>Name <em>required</em></span>
+          <input type="text" name="label" placeholder="Staging v15" maxlength="60" required autocomplete="off">
+        </label>
+        <label class="field">
+          <span>Frappe branch or tag <em>required</em></span>
+          <input type="text" name="frappe_ref" placeholder="v15.130.1" required autocomplete="off">
+        </label>
+        <label class="field">
+          <span>Frappe version <em>optional</em></span>
+          <input type="text" name="frappe_version" placeholder="auto from tag" autocomplete="off">
+        </label>
+      </div>
+      <div class="field-grid three">
+        <label class="field"><span>Python <em>required</em></span><input type="text" name="python" placeholder="3.12.16" required autocomplete="off"></label>
+        <label class="field"><span>Node <em>required</em></span><input type="text" name="node" placeholder="20.20.2" required autocomplete="off"></label>
+        <label class="field"><span>MariaDB <em>required</em></span><input type="text" name="mariadb" placeholder="10.6.28" required autocomplete="off"></label>
+      </div>
+      <div class="field-grid two">
+        <label class="field">
+          <span>Default apps <em>optional</em></span>
+          <input type="text" name="apps" placeholder="erpnext:version-15 hrms" autocomplete="off">
+          <small>Space or comma separated, optionally pinned with <code>app:ref</code>. Leave blank for Frappe only.</small>
+        </label>
+        <label class="field">
+          <span>Note <em>optional</em></span>
+          <input type="text" name="note" placeholder="What is this matrix for?" maxlength="400" autocomplete="off">
+        </label>
+      </div>
+      <div class="btn-row mt">
+        <button class="btn btn-primary btn-sm" type="submit">{{ icon('plus', 15) }} Save build matrix</button>
+      </div>
+    </form>
+  </section>
+</div>
+{% endblock %}

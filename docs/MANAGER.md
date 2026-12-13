@@ -27,8 +27,9 @@ isolation guarantees of the original install are preserved.
 - **List every bench** discovered under `$FRAPPE_ROOT/benches/*-bench`, plus any
   bench recorded in the manager registry (so a temporarily missing directory is
   still shown and can be repaired).
-- **Create a bench** from a verified preset (v13 / v14 / v15 / v16) with the
-  right Python, Node, MariaDB and port layout, or pick individual values.
+- **Create a bench** from a verified preset (v13 / v14 / v15 / v16) or a custom
+  build matrix, with the right Python, Node, MariaDB and port layout, or pick
+  individual values.
 - **Delete a bench** with a typed confirmation; removes its sites, units,
   registry entry and secrets. Back up first if you need the data.
 - **Start / stop / restart** the stack, and control the MariaDB + two Redis
@@ -123,10 +124,11 @@ sudo systemctl disable --now frappe-manager
 |---|---|
 | **Dashboard** (`/`) | Every bench with version, apps, sites, ports, service health and a start/stop control. Live tiles refresh while jobs run. |
 | **New bench** (`/benches/new`) | Pick a key, preset and optional apps; each custom app is checked against its Git remote, and the derived ports preview before you commit. |
+| **Presets** (`/presets`) | The verified v13/v14/v15/v16 build matrix plus your custom matrices; add or remove your own build matrix here. |
 | **Bench** (`/benches/<key>`) | Overview, apps, sites, maintenance, backups, logs and credentials for one bench. |
 | **Jobs** (`/jobs`) | All background jobs with status and redacted output. |
 | **Job** (`/jobs/<id>`) | Live log stream for one job, with cancel. |
-| **Settings** (`/settings`) | Resolved paths, presets, helper status and environment. |
+| **Settings** (`/settings`) | Resolved paths, helper status, installed runtimes and environment. |
 
 Confirmations are required for destructive actions (delete bench, drop site,
 restore, delete backup). Deleting a bench or dropping a site asks you to type
@@ -140,9 +142,12 @@ the key/name.
 
 1. Choose a **key** (lowercase, `a-z0-9-`, 2–31 chars). This becomes
    `<key>-bench`, `<key>.localhost`, and the unit suffix.
-2. Choose a **preset** (`v13`/`v14`/`v15`/`v16`). Presets carry the pinned
-   Frappe ref, Python, Node, MariaDB version and default apps.
-3. Optionally add apps (`erpnext:v15.47.5`, `https://github.com/org/custom@v1.2`).
+2. Choose a **preset** (`v13`/`v14`/`v15`/`v16` or a custom build matrix).
+   Verified presets carry the pinned Frappe ref, Python, Node and MariaDB
+   version and install the matching ERPNext release by default. Custom
+   matrices are created under **Presets** and stored in
+   `<root>/manager/presets.json`.
+3. Optionally add apps (`erpnext:v15.129.0`, `https://github.com/org/custom@v1.2`).
 4. Ports are derived from the web port with the standard offsets:
    socketio `+1000`, cache `+5100`, queue `+3100`, db `-4700`,
    file watcher `-1300`.
@@ -173,7 +178,7 @@ App specs accept:
 | Spec | Meaning |
 |---|---|
 | `erpnext` | Frappe's `erpnext` repository at its default branch. |
-| `erpnext:v15.47.5` | The same repo pinned to `v15.47.5`. |
+| `erpnext:v15.129.0` | The same repo pinned to `v15.129.0`. |
 | `https://github.com/org/app` | A fork or third-party app by URL. |
 | `https://github.com/org/app@v1.2.3` | The URL pinned to a tag/branch. |
 
@@ -280,6 +285,9 @@ GET  /healthz
 GET  /api/status
 GET  /api/benches
 POST /api/benches
+GET  /api/presets
+POST /api/presets
+POST /api/presets/{key}/delete
 POST /api/benches/{key}/delete
 POST /api/benches/{key}/services/{action}      action = start|stop|restart|status
 POST /api/benches/{key}/stack/{action}

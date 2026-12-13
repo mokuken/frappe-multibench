@@ -21,7 +21,7 @@
                  data-mariadb="{{ preset.mariadb }}" data-frappe-ref="{{ preset.frappe_ref }}"
                  data-apps="{{ preset.apps }}">
           <span class="preset-check">{{ icon('check', 14) }}</span>
-          <span class="preset-title">{{ preset.label }}</span>
+          <span class="preset-title">{{ preset.label }}{% if preset.custom %} <span class="chip">custom</span>{% endif %}</span>
           <span class="preset-version">{{ preset.frappe_ref }}</span>
           <span class="preset-desc">{{ preset.note }}</span>
           <span class="preset-runtimes">
@@ -96,12 +96,6 @@
         <span class="app-status" id="custom-app-status" role="status" aria-live="polite">The repository and branch are checked before the app is added.</span>
       </div>
       <div class="app-list" id="custom-app-list" hidden></div>
-      <div class="quick-apps mt">
-        <span class="muted">Quick fill:</span>
-        {% for app in ['erpnext', 'hrms', 'payments', 'crm', 'helpdesk', 'education'] %}
-        <button class="chip chip-btn" type="button" data-fill-custom-app="{{ app }}" data-fill-custom-ref="">{{ app }}</button>
-        {% endfor %}
-      </div>
       <small class="subtle">Leave the URL blank to use <code>github.com/frappe/&lt;name&gt;</code>. Custom apps are fetched with <code>bench get-app</code>.</small>
     </section>
 

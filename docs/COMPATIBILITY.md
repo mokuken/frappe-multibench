@@ -30,12 +30,15 @@ older Ubuntu releases. The fixes are encoded in the platform stages and in
 | Preset | Frappe | Apps | Python (uv) | Node (nvm) | Yarn | MariaDB (tarball) | Redis |
 |---|---|---|---|---|---|---|---|
 | `v13` | 13.58.22 (`5ec534b`) | ERPNext 13.55.2 (`37e00a6`) | 3.10.22 | 16.20.2 | 1.22.22 | **10.6.28** | 8.0.x |
-| `v14` | 14.99.4 (`7e59019`) | ERPNext 14.70.0 (`dfaca93`), HRMS 14.12.1 (`d638dc6`) | 3.11.18 | 18.20.8 | 1.22.22 | **10.6.28** | 8.0.x |
-| `v15` | 15.51.2 (`2a7bdde`) | ERPNext 15.47.5 (`08e58e1`), HRMS 15.37.2 (`f1a1321`) | 3.12.16 | 20.20.2 | 1.22.22 | **10.6.28** | 8.0.x |
-| `v16` | 16.25.0 (`9a8daf3`) | — (Frappe only by default) | 3.14.11 | 24.24.0 | 1.22.22 | **11.8.10** | 8.0.x |
+| `v14` | 14.101.1 (`be2f624`) | ERPNext 14.92.15 (`bf3fbb9`) | 3.11.18 | 18.20.8 | 1.22.22 | **10.6.28** | 8.0.x |
+| `v15` | 15.130.1 (`c159607`) | ERPNext 15.129.0 (`835041c`) | 3.12.16 | 20.20.2 | 1.22.22 | **10.6.28** | 8.0.x |
+| `v16` | 16.65.0 (`314dec4`) | ERPNext 16.63.0 (`316a03a`) | 3.14.11 | 24.24.0 | 1.22.22 | **11.8.10** | 8.0.x |
 
 Bench CLI `frappe-bench 5.31.1` is installed with `uv tool` on Python 3.12.
 `uv` 0.13.15 was used for verification (bench 5.31.1 expects `uv~=0.13.5`).
+All four verified presets install ERPNext only by default; remove it or add
+HRMS and other apps when creating a bench, or save a custom build matrix under
+**Presets**.
 
 Every database uses `character_set_server=utf8mb4`,
 `collation_server=utf8mb4_unicode_ci`, `log_bin=0`, `max_allowed_packet=512M`,

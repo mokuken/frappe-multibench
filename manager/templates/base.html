@@ -37,6 +37,7 @@
         <span class="nav-label">Control room</span>
         <a class="nav-link {{ 'active' if page == 'dashboard' }}" href="/">{{ icon('dashboard') }}<span>Dashboard</span></a>
         <a class="nav-link {{ 'active' if page == 'new' }}" href="/benches/new">{{ icon('plus') }}<span>New bench</span></a>
+        <a class="nav-link {{ 'active' if page == 'presets' }}" href="/presets">{{ icon('app') }}<span>Presets</span></a>
         <a class="nav-link {{ 'active' if page == 'jobs' }}" href="/jobs">
           {{ icon('terminal') }}<span>Activity</span>
           {% if recent_jobs %}<span class="nav-count">{{ recent_jobs|length }}</span>{% endif %}

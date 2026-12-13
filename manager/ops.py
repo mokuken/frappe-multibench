@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from . import backups
-from .config import PRESETS, REF_RE, Settings, preset_for_tag
+from .config import PRESETS, REF_RE, Settings, all_presets
 from .registry import BenchRecord, Registry, RegistryError, SiteInfo, slugify_key, utcnow, write_json
 from .runner import CommandError, JobContext
 from .secrets import Secrets
@@ -354,9 +354,10 @@ def _parse_app_specs(specs: Iterable[str]) -> list[tuple[str, str, str]]:
     return parsed
 
 
-def _default_ref(preset: str, app: str) -> str:
-    presets = PRESETS.get(preset, {}).get("apps", "")
-    for spec in presets.split():
+def _default_ref(preset: str, app: str, presets: dict[str, dict[str, str]] | None = None) -> str:
+    table = presets if presets is not None else PRESETS
+    specs = table.get(preset, {}).get("apps", "")
+    for spec in specs.split():
         name, _, ref = spec.partition(":")
         if name == app:
             return ref
@@ -537,6 +538,7 @@ def install_apps(
 ) -> dict[str, Any]:
     env = build_env(settings, record)
     bench_dir = Path(record.dir)
+    presets = all_presets(settings)
     valid_sites = {s.name for s in record.sites}
     if record.site:
         valid_sites.add(record.site)
@@ -549,7 +551,7 @@ def install_apps(
         app_dir = bench_dir / "apps" / app
         if not app_dir.is_dir():
             if not ref:
-                ref = _default_ref(record.preset, app)
+                ref = _default_ref(record.preset, app, presets)
             argv = ["get-app", _app_url(app, url)]
             if ref:
                 argv += ["--branch", ref]
@@ -611,10 +613,11 @@ class CreateRequest:
 
 
 def parse_create_request(registry: Registry, data: dict[str, Any]) -> CreateRequest:
+    presets = all_presets(registry.settings)
     preset_key = str(data.get("preset") or "").strip()
-    if preset_key not in PRESETS:
+    if preset_key not in presets:
         raise RegistryError("Choose a supported Frappe version preset")
-    preset = PRESETS[preset_key]
+    preset = presets[preset_key]
     key = registry.validate_key(str(data.get("key") or ""))
     frappe_ref = str(data.get("frappe_ref") or preset["frappe_ref"]).strip()
     if not REF_RE.match(frappe_ref):
@@ -666,7 +669,7 @@ def parse_create_request(registry: Registry, data: dict[str, Any]) -> CreateRequ
     for name, ref, url in app_specs:
         if name == "frappe":
             continue
-        apps.append((name, ref or _default_ref(preset_key, name), url))
+        apps.append((name, ref or _default_ref(preset_key, name, presets), url))
 
     admin_password = str(data.get("admin_password") or "").strip()
     if admin_password and len(admin_password) < 8:
@@ -716,7 +719,7 @@ def create_bench(
         site=req.site,
         preset=req.preset,
         frappe_ref=req.frappe_ref,
-        frappe_version=PRESETS[req.preset]["frappe_version"],
+        frappe_version=all_presets(settings).get(req.preset, {}).get("frappe_version", ""),
         python=req.python,
         node=req.node,
         mariadb=req.mariadb,

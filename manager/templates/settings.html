@@ -54,27 +54,6 @@
   </section>
 
   <section class="panel span-2">
-    <div class="panel-head"><div><span class="kicker">Presets</span><h2>Verified build matrix</h2></div><span class="badge">pinned</span></div>
-    <div class="table-wrap">
-      <table class="data-table">
-        <thead><tr><th>Preset</th><th>Frappe</th><th>Python</th><th>Node</th><th>MariaDB</th><th>Default apps</th></tr></thead>
-        <tbody>
-          {% for key, preset in presets.items() %}
-          <tr>
-            <td><span class="badge badge-version">{{ key }}</span></td>
-            <td><code>{{ preset.frappe_ref }}</code></td>
-            <td><code>{{ preset.python }}</code></td>
-            <td><code>{{ preset.node }}</code></td>
-            <td><code>{{ preset.mariadb }}</code></td>
-            <td>{% for app in preset.apps.split() %}<span class="chip">{{ app }}</span>{% endfor %}{% if not preset.apps %}<span class="muted">frappe only</span>{% endif %}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="panel span-2">
     <div class="panel-head"><div><span class="kicker">Operations</span><h2>Useful commands</h2></div></div>
     <div class="command-list">
       <div><span>Start the manager</span><div class="command-line"><code>./manager.sh</code><button class="icon-btn" type="button" data-copy="./manager.sh">{{ icon('copy', 15) }}</button></div></div>

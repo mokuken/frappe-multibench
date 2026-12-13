@@ -18,12 +18,17 @@ from unittest.mock import patch
 from manager.config import (
     PORT_OFFSETS,
     PRESETS,
+    PresetError,
     Settings,
+    all_presets,
+    custom_presets,
+    delete_custom_preset,
     derived_ports,
     preset_for_tag,
     reset_settings,
+    save_custom_preset,
 )
-from manager.ops import _parse_app_specs, _resolve_app_target, verify_app
+from manager.ops import _parse_app_specs, _resolve_app_target, parse_create_request, verify_app
 from manager.registry import BenchRecord, Registry, RegistryError, slugify_key
 from manager.runner import Redactor, SECRET_ARG_RE
 from manager.secrets import Secrets, SecretsError
@@ -86,6 +91,101 @@ class PresetTests(unittest.TestCase):
         self.assertEqual(preset_for_tag("version-15"), None)
         self.assertEqual(preset_for_tag("v16.0.0-rc1"), "v16")
         self.assertIsNone(preset_for_tag(""))
+
+    def test_presets_default_to_erpnext_only(self):
+        for key, preset in PRESETS.items():
+            specs = preset["apps"].split()
+            self.assertEqual(len(specs), 1, key)
+            self.assertTrue(specs[0].startswith("erpnext"), key)
+
+
+class CustomPresetTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.settings = make_settings(self.root)
+        self.settings.ensure_dirs()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _valid(self, **overrides):
+        data = {
+            "label": "Staging v15",
+            "frappe_ref": "v15.130.1",
+            "python": "3.12.16",
+            "node": "20.20.2",
+            "mariadb": "10.6.28",
+            "apps": "erpnext:version-15, hrms",
+            "note": "Pinned staging stack",
+        }
+        data.update(overrides)
+        return data
+
+    def test_save_merges_with_verified_presets(self):
+        key, preset = save_custom_preset(self.settings, self._valid())
+        self.assertEqual(key, "custom-staging-v15")
+        self.assertEqual(preset["frappe_version"], "15.130.1")
+        self.assertEqual(preset["apps"], "erpnext:version-15 hrms")
+        self.assertEqual(preset["custom"], "1")
+        self.assertIn(key, custom_presets(self.settings))
+        merged = all_presets(self.settings)
+        self.assertIn(key, merged)
+        self.assertIn("v15", merged)
+        self.assertEqual(merged["v15"]["frappe_ref"], "v15.130.1")
+
+    def test_key_collision_gets_suffix(self):
+        first, _ = save_custom_preset(self.settings, self._valid())
+        second, _ = save_custom_preset(self.settings, self._valid())
+        self.assertEqual(first, "custom-staging-v15")
+        self.assertEqual(second, "custom-staging-v15-2")
+
+    def test_delete_removes_custom_preset(self):
+        key, _ = save_custom_preset(self.settings, self._valid())
+        delete_custom_preset(self.settings, key)
+        self.assertNotIn(key, all_presets(self.settings))
+        with self.assertRaises(PresetError):
+            delete_custom_preset(self.settings, key)
+
+    def test_rejects_builtin_key_and_bad_versions(self):
+        with self.assertRaises(PresetError):
+            save_custom_preset(self.settings, self._valid(key="v15"))
+        with self.assertRaises(PresetError):
+            save_custom_preset(self.settings, self._valid(python="3.12"))
+        with self.assertRaises(PresetError):
+            save_custom_preset(self.settings, self._valid(apps="bad app!"))
+        with self.assertRaises(PresetError):
+            save_custom_preset(self.settings, self._valid(frappe_ref="has space"))
+
+    def test_branch_ref_leaves_frappe_version_empty(self):
+        key, preset = save_custom_preset(
+            self.settings, self._valid(label="Nightly", frappe_ref="develop", apps="")
+        )
+        self.assertEqual(preset["frappe_version"], "")
+        self.assertEqual(all_presets(self.settings)[key]["apps"], "")
+
+    def test_create_request_uses_custom_preset_defaults(self):
+        key, _ = save_custom_preset(self.settings, self._valid())
+        registry = Registry(self.settings)
+        req = parse_create_request(
+            registry,
+            {"preset": key, "key": "custombench", "site": "custombench.localhost"},
+        )
+        self.assertEqual(req.preset, key)
+        self.assertEqual(req.frappe_ref, "v15.130.1")
+        self.assertEqual(req.python, "3.12.16")
+        self.assertEqual(req.node, "20.20.2")
+        self.assertEqual(req.mariadb, "10.6.28")
+        self.assertEqual([name for name, _, _ in req.apps], ["erpnext", "hrms"])
+
+    def test_create_request_frappe_only_for_empty_apps(self):
+        key, _ = save_custom_preset(self.settings, self._valid(label="Bare", apps=""))
+        registry = Registry(self.settings)
+        req = parse_create_request(
+            registry,
+            {"preset": key, "key": "barebench", "site": "barebench.localhost"},
+        )
+        self.assertEqual(req.apps, [])
 
 
 class PortTests(unittest.TestCase):

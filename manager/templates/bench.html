@@ -214,13 +214,13 @@
         </div>
         <div class="btn-row mt">
           <button class="btn btn-primary" type="submit">{{ icon('download', 15) }} Fetch + install</button>
-          <span class="muted">For pinned benches, use the matching app tag (for example <code>erpnext:v15.47.5</code>).</span>
+          <span class="muted">For pinned benches, use the matching app tag (for example <code>erpnext:v15.129.0</code>).</span>
         </div>
       </form>
       <div class="divider"></div>
       <div class="quick-apps">
         <span class="muted">Quick fill:</span>
-        {% for app, ref in [('erpnext', 'v15.47.5'), ('hrms', 'v15.37.2'), ('payments', ''), ('crm', ''), ('helpdesk', ''), ('education', '')] %}
+        {% for app, ref in [('erpnext', 'v15.129.0'), ('hrms', 'v15.64.12'), ('payments', ''), ('crm', ''), ('helpdesk', ''), ('education', '')] %}
         <button class="chip chip-btn" type="button" data-fill-app="{{ app }}" data-fill-ref="{{ ref }}">{{ app }}</button>
         {% endfor %}
       </div>
