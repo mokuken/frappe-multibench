@@ -548,6 +548,19 @@ async def api_drop_site(request: Request, key: str, site: str):
 # ---------------------------------------------------------------------------
 # Apps
 # ---------------------------------------------------------------------------
+@app.post("/api/apps/verify")
+def api_verify_app(data: dict[str, Any]):
+    try:
+        result = ops.verify_app(
+            str(data.get("name") or ""),
+            str(data.get("ref") or ""),
+            str(data.get("url") or ""),
+        )
+    except RegistryError as exc:
+        return _json_error(exc)
+    return {"ok": True, **result}
+
+
 @app.post("/api/benches/{key}/apps/install")
 async def api_install_apps(request: Request, key: str):
     record = _require_bench(key)

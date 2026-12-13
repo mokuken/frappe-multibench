@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import re
@@ -368,6 +369,111 @@ def _app_url(app: str, url: str = "") -> str:
     return f"https://github.com/frappe/{app}"
 
 
+def _resolve_app_target(name: str, ref: str, url: str) -> tuple[str, str, str]:
+    """Normalise an app form into (name, ref, repository URL).
+
+    A Git URL is authoritative: the app name is derived from it so the checkout
+    directory, `apps.txt` entry and `install-app` argument always agree. Without
+    a URL the official `frappe/<name>` repository is assumed.
+    """
+    name = name.strip()
+    ref = ref.strip()
+    url = url.strip()
+    if url:
+        parsed = _parse_app_specs([url])
+        if not parsed:
+            raise RegistryError("Enter an app name or a Git URL")
+        derived, embedded_ref, base_url = parsed[0]
+        if name and name != derived:
+            raise RegistryError(f"That Git URL belongs to '{derived}', not '{name}'")
+        name = derived
+        ref = ref or embedded_ref
+        url = base_url
+    else:
+        if not name:
+            raise RegistryError("Enter an app name or a Git URL")
+        url = _app_url(name)
+    if not re.match(r"^[A-Za-z0-9_.-]+$", name):
+        raise RegistryError(f"Invalid app name: {name!r}")
+    if ref and not REF_RE.match(ref):
+        raise RegistryError(f"Invalid branch or tag for {name}")
+    return name, ref, url
+
+
+def _short_ref(full_ref: str) -> str:
+    for prefix in ("refs/heads/", "refs/tags/"):
+        if full_ref.startswith(prefix):
+            return full_ref[len(prefix) :]
+    return full_ref
+
+
+def verify_app(name: str, ref: str = "", url: str = "", timeout: int = 20) -> dict[str, Any]:
+    """Check that an app repository and its requested branch/tag exist.
+
+    Uses `git ls-remote` so GitHub, GitLab, self-hosted servers and SSH remotes
+    all follow the same path as `bench get-app`. Prompts are disabled so a
+    private or mistyped remote fails instead of hanging the UI.
+    """
+    name, ref, url = _resolve_app_target(name, ref, url)
+    env = os.environ.copy()
+    env.update(
+        {
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_ASKPASS": "true",
+            "SSH_ASKPASS": "true",
+            "GIT_LFS_SKIP_SMUDGE": "1",
+        }
+    )
+    try:
+        result = _run(["git", "ls-remote", "--symref", url], env=env, timeout=timeout)
+    except FileNotFoundError:
+        raise RegistryError("git is not installed on the manager host")
+    except subprocess.TimeoutExpired:
+        raise RegistryError(f"Timed out checking {url}. The repository may be private or unreachable.")
+    if result.returncode != 0:
+        detail = (result.stderr or "").strip().splitlines()
+        reason = detail[-1] if detail else f"git exited with status {result.returncode}"
+        hint = " The repository may be private, or the app name may be wrong." if "auth" in reason.lower() else ""
+        raise RegistryError(f"App repository not found: {url} ({reason}){hint}")
+
+    refs: set[str] = set()
+    default_branch = ""
+    for line in result.stdout.splitlines():
+        left, _, right = line.partition("\t")
+        right = right.strip()
+        if left.startswith("ref: ") and right == "HEAD":
+            default_branch = _short_ref(left[5:].strip())
+        elif right:
+            refs.add(right)
+
+    resolved_ref = ""
+    ref_exists = False
+    if ref:
+        candidates = [ref] if ref.startswith("refs/") else [f"refs/heads/{ref}", f"refs/tags/{ref}"]
+        resolved_ref = next((candidate for candidate in candidates if candidate in refs), "")
+        ref_exists = bool(resolved_ref)
+        if not resolved_ref and not re.match(r"^[0-9a-fA-F]{7,40}$", ref):
+            available = sorted({_short_ref(item) for item in refs if item.startswith(("refs/heads/", "refs/tags/"))})
+            suggestions = difflib.get_close_matches(ref, available, n=5, cutoff=0.55)
+            hint = f" Did you mean: {', '.join(suggestions)}?" if suggestions else ""
+            raise RegistryError(f"Branch or tag '{ref}' was not found in {name}.{hint}")
+        ref = _short_ref(resolved_ref) if resolved_ref else ref
+    else:
+        ref = default_branch
+        ref_exists = bool(default_branch)
+
+    return {
+        "app": {
+            "name": name,
+            "ref": ref,
+            "url": url,
+            "default_branch": default_branch,
+            "ref_exists": ref_exists,
+            "verified": True,
+        }
+    }
+
+
 def apply_hrms_patch(ctx: JobContext, settings: Settings, record: BenchRecord) -> None:
     """Apply the HRMS 15 frappe-ui/vite build fix to a v15 bench."""
     app_dir = Path(record.dir) / "apps" / "hrms"
@@ -545,7 +651,17 @@ def parse_create_request(registry: Registry, data: dict[str, Any]) -> CreateRequ
         raw_apps = raw_apps.replace(",", " ").split()
     if not isinstance(raw_apps, (list, tuple)):
         raise RegistryError("Invalid app list")
-    app_specs = _parse_app_specs([str(a) for a in raw_apps])
+    specs: list[tuple[str, str, str]] = []
+    for item in raw_apps:
+        if isinstance(item, dict):
+            name = str(item.get("name") or "").strip()
+            ref = str(item.get("ref") or "").strip()
+            url = str(item.get("url") or "").strip()
+            if name or url:
+                specs.append(_resolve_app_target(name, ref, url))
+        else:
+            specs.extend(_parse_app_specs([str(item)]))
+    app_specs = list(dict.fromkeys(specs))
     apps = []
     for name, ref, url in app_specs:
         if name == "frappe":

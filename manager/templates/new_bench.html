@@ -76,11 +76,33 @@
         <span class="muted">Optional</span>
       </div>
       <div class="app-picker" id="preset-apps"></div>
-      <label class="field mt">
-        <span>Extra apps</span>
-        <input type="text" name="extra_apps" placeholder="erpnext:v15.47.5 hrms:v15.37.2  —  or a Git URL: https://github.com/org/app@version-15">
-        <small>Space-separated <code>name:ref</code> entries, or a full Git URL with <code>@ref</code>. Custom apps are fetched with <code>bench get-app</code>.</small>
-      </label>
+      <div class="divider"></div>
+      <div class="field-grid three">
+        <label class="field">
+          <span>App name</span>
+          <input type="text" id="custom-app-name" placeholder="erpnext" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>Branch / tag <em>optional</em></span>
+          <input type="text" id="custom-app-ref" placeholder="version-15" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>Git URL <em>optional</em></span>
+          <input type="text" id="custom-app-url" placeholder="https://github.com/org/app" autocomplete="off">
+        </label>
+      </div>
+      <div class="btn-row mt">
+        <button class="btn btn-ghost btn-sm" type="button" id="add-custom-app">{{ icon('plus', 15) }} Verify and add</button>
+        <span class="app-status" id="custom-app-status" role="status" aria-live="polite">The repository and branch are checked before the app is added.</span>
+      </div>
+      <div class="app-list" id="custom-app-list" hidden></div>
+      <div class="quick-apps mt">
+        <span class="muted">Quick fill:</span>
+        {% for app in ['erpnext', 'hrms', 'payments', 'crm', 'helpdesk', 'education'] %}
+        <button class="chip chip-btn" type="button" data-fill-custom-app="{{ app }}" data-fill-custom-ref="">{{ app }}</button>
+        {% endfor %}
+      </div>
+      <small class="subtle">Leave the URL blank to use <code>github.com/frappe/&lt;name&gt;</code>. Custom apps are fetched with <code>bench get-app</code>.</small>
     </section>
 
     <section class="panel">

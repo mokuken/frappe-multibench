@@ -1011,6 +1011,17 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
 .app-option:has(input:checked) { border-color: var(--accent); background: var(--accent-tint); }
 .app-option .app-main { flex: 1; }
 .app-option input { accent-color: var(--accent); }
+.app-option-static { cursor: default; }
+.app-option-static .app-glyph {
+  width: 22px; height: 22px;
+  color: var(--ok); background: var(--ok-tint); border-color: transparent;
+}
+.app-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.app-list[hidden] { display: none; }
+.app-status { font-family: var(--mono); font-size: 9.5px; line-height: 1.45; color: var(--faint); }
+.app-status.pending { color: var(--warn); }
+.app-status.ok { color: var(--ok); }
+.app-status.err { color: var(--bad); }
 .create-submit { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 2px; }
 .create-submit .muted { font-size: 10.5px; max-width: 52ch; }
 

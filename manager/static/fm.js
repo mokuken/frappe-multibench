@@ -333,7 +333,6 @@
     const body = formToObject(form);
     if (form.id === "new-bench-form") {
       body.apps = collectApps();
-      delete body.extra_apps;
     }
     if (body.sites !== undefined && !Array.isArray(body.sites)) body.sites = [body.sites];
     const filesBox = form.querySelector('[name="with_files"]');
@@ -422,20 +421,125 @@
     return presetInputs.find((input) => input.checked);
   }
 
-  function collectApps() {
-    const apps = [];
+  const customApps = [];
+  const customAppList = $("#custom-app-list");
+  const customAppName = $("#custom-app-name");
+  const customAppRef = $("#custom-app-ref");
+  const customAppUrl = $("#custom-app-url");
+  const addCustomAppBtn = $("#add-custom-app");
+  const customAppStatus = $("#custom-app-status");
+
+  function presetSpecs() {
+    const specs = [];
     if (appPicker) {
       $$('input[type="checkbox"]', appPicker).forEach((box) => {
-        if (box.checked) apps.push(box.value);
+        if (box.checked) specs.push(box.value);
       });
     }
-    const extra = benchForm?.querySelector('[name="extra_apps"]')?.value.trim();
-    if (extra) {
-      extra.replace(/,/g, " ").split(/\s+/).filter(Boolean).forEach((item) => {
-        if (!apps.includes(item)) apps.push(item);
-      });
-    }
+    return specs;
+  }
+
+  function collectApps() {
+    const customNames = new Set(customApps.map((app) => app.name.toLowerCase()));
+    const apps = presetSpecs().filter((spec) => !customNames.has(spec.split(":", 1)[0].toLowerCase()));
+    customApps.forEach((app) => {
+      apps.push({ name: app.name, ref: app.ref, url: app.url });
+    });
     return apps;
+  }
+
+  function appLabel(spec) {
+    if (typeof spec === "object") return spec.ref ? `${spec.name}:${spec.ref}` : spec.name;
+    const [name, ref = ""] = spec.split(":", 2);
+    return ref ? `${name}:${ref}` : name;
+  }
+
+  function setAppStatus(message, kind = "") {
+    if (!customAppStatus) return;
+    customAppStatus.textContent = message;
+    customAppStatus.className = `app-status ${kind}`.trim();
+  }
+
+  function appExists(name) {
+    const wanted = name.trim().toLowerCase();
+    if (!wanted) return false;
+    if (presetSpecs().some((spec) => spec.split(":", 1)[0].toLowerCase() === wanted)) return true;
+    return customApps.some((app) => app.name.toLowerCase() === wanted);
+  }
+
+  function renderCustomApps() {
+    if (!customAppList) return;
+    customAppList.replaceChildren();
+    customAppList.hidden = !customApps.length;
+    customApps.forEach((app, index) => {
+      const row = document.createElement("div");
+      row.className = "app-option app-option-static";
+      const glyph = document.createElement("span");
+      glyph.className = "app-glyph";
+      glyph.innerHTML = icons.check;
+      const main = document.createElement("span");
+      main.className = "app-main";
+      const strong = document.createElement("strong");
+      strong.textContent = app.name;
+      const small = document.createElement("small");
+      small.textContent = [app.ref || "default branch", app.url].filter(Boolean).join(" · ");
+      main.append(strong, small);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn btn-ghost btn-xs";
+      remove.textContent = "Remove";
+      remove.addEventListener("click", () => {
+        customApps.splice(index, 1);
+        renderCustomApps();
+        setAppStatus(`${app.name} removed from this bench.`, "");
+      });
+      row.append(glyph, main, remove);
+      customAppList.append(row);
+    });
+    updatePreview();
+  }
+
+  let verifyingApp = false;
+
+  async function addCustomApp() {
+    if (verifyingApp) return;
+    const name = customAppName?.value.trim() || "";
+    const ref = customAppRef?.value.trim() || "";
+    const url = customAppUrl?.value.trim() || "";
+    if (!name && !url) {
+      setAppStatus("Enter an app name or paste a Git URL.", "err");
+      customAppName?.focus();
+      return;
+    }
+    verifyingApp = true;
+    if (addCustomAppBtn) addCustomAppBtn.disabled = true;
+    setAppStatus(`Verifying ${name || url}…`, "pending");
+    try {
+      const data = await request("/api/apps/verify", { method: "POST", json: { name, ref, url } });
+      const app = data.app || {};
+      if (!app.name) throw new Error("The repository did not return an app name");
+      if (appExists(app.name)) {
+        setAppStatus(`${app.name} is already in this bench's app list.`, "err");
+        return;
+      }
+      customApps.push({ name: app.name, ref: app.ref || "", url: app.url || "" });
+      renderCustomApps();
+      setAppStatus(
+        `Verified ${app.name}${app.ref ? ` at ${app.ref}` : ""}. Add another app or create the bench.`,
+        "ok"
+      );
+      toast("App verified", app.name, "ok");
+      if (customAppName) customAppName.value = "";
+      if (customAppRef) customAppRef.value = "";
+      if (customAppUrl) customAppUrl.value = "";
+      customAppName?.focus();
+    } catch (err) {
+      setAppStatus(err.message, "err");
+      toast("App could not be verified", err.message, "err");
+    } finally {
+      verifyingApp = false;
+      if (addCustomAppBtn) addCustomAppBtn.disabled = false;
+    }
   }
 
   function renderApps() {
@@ -448,6 +552,7 @@
       empty.className = "muted";
       empty.textContent = "This preset installs Frappe only. Add extra apps below if needed.";
       appPicker.append(empty);
+      updatePreview();
       return;
     }
     specs.forEach((spec) => {
@@ -507,7 +612,7 @@
       collectApps().forEach((spec) => {
         const chip = document.createElement("span");
         chip.className = "chip";
-        chip.textContent = spec;
+        chip.textContent = appLabel(spec);
         preview.append(chip);
       });
     }
@@ -545,6 +650,24 @@
     });
     $("#preset-apps")?.addEventListener("change", updatePreview);
     if (selectedPreset()) applyPreset();
+
+    addCustomAppBtn?.addEventListener("click", addCustomApp);
+    [customAppName, customAppRef, customAppUrl].forEach((input) => {
+      input?.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        addCustomApp();
+      });
+    });
+    $$("[data-fill-custom-app]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (customAppName) customAppName.value = btn.dataset.fillCustomApp || "";
+        if (customAppRef) customAppRef.value = btn.dataset.fillCustomRef || "";
+        if (customAppUrl) customAppUrl.value = "";
+        setAppStatus(`Ready to verify ${btn.dataset.fillCustomApp || "app"}.`, "");
+        customAppName?.focus();
+      });
+    });
 
     $("#web-port")?.addEventListener("input", () => {
       const ports = derived($("#web-port").value);

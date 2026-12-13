@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from manager.config import (
     PORT_OFFSETS,
@@ -21,7 +23,7 @@ from manager.config import (
     preset_for_tag,
     reset_settings,
 )
-from manager.ops import _parse_app_specs
+from manager.ops import _parse_app_specs, _resolve_app_target, verify_app
 from manager.registry import BenchRecord, Registry, RegistryError, slugify_key
 from manager.runner import Redactor, SECRET_ARG_RE
 from manager.secrets import Secrets, SecretsError
@@ -256,6 +258,40 @@ class AppSpecTests(unittest.TestCase):
             _parse_app_specs(["crm", "crm", "https://github.com/frappe/crm"]),
             [("crm", "", ""), ("crm", "", "https://github.com/frappe/crm")],
         )
+
+    def test_resolve_app_target(self):
+        self.assertEqual(_resolve_app_target("crm", "", ""), ("crm", "", "https://github.com/frappe/crm"))
+        self.assertEqual(
+            _resolve_app_target("", "", "https://github.com/org/custom-app@v1"),
+            ("custom-app", "v1", "https://github.com/org/custom-app"),
+        )
+        with self.assertRaises(RegistryError):
+            _resolve_app_target("crm", "", "https://github.com/org/custom-app")
+        with self.assertRaises(RegistryError):
+            _resolve_app_target("", "", "ext::sh -c echo")
+
+    def test_verify_app_reads_remote_refs(self):
+        output = (
+            "ref: refs/heads/develop\tHEAD\n"
+            "abc1234\tHEAD\n"
+            "abc1234\trefs/heads/develop\n"
+            "def5678\trefs/tags/v1.0.0\n"
+        )
+        completed = subprocess.CompletedProcess([], 0, stdout=output, stderr="")
+        with patch("manager.ops._run", return_value=completed):
+            result = verify_app("crm")
+            self.assertEqual(result["app"]["ref"], "develop")
+            self.assertTrue(result["app"]["ref_exists"])
+            tagged = verify_app("crm", "v1.0.0")
+            self.assertEqual(tagged["app"]["ref"], "v1.0.0")
+            with self.assertRaises(RegistryError):
+                verify_app("crm", "missing")
+
+    def test_verify_app_reports_missing_repository(self):
+        completed = subprocess.CompletedProcess([], 128, stdout="", stderr="fatal: repository not found")
+        with patch("manager.ops._run", return_value=completed):
+            with self.assertRaises(RegistryError):
+                verify_app("missing-app")
 
 
 class SettingsTests(unittest.TestCase):

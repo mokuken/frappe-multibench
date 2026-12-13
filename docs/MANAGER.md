@@ -122,7 +122,7 @@ sudo systemctl disable --now frappe-manager
 | Page | What you do there |
 |---|---|
 | **Dashboard** (`/`) | Every bench with version, apps, sites, ports, service health and a start/stop control. Live tiles refresh while jobs run. |
-| **New bench** (`/benches/new`) | Pick a key, preset and optional apps; previews the derived ports before you commit. |
+| **New bench** (`/benches/new`) | Pick a key, preset and optional apps; each custom app is checked against its Git remote, and the derived ports preview before you commit. |
 | **Bench** (`/benches/<key>`) | Overview, apps, sites, maintenance, backups, logs and credentials for one bench. |
 | **Jobs** (`/jobs`) | All background jobs with status and redacted output. |
 | **Job** (`/jobs/<id>`) | Live log stream for one job, with cancel. |

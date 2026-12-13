@@ -150,7 +150,9 @@ each new bench.
 | `v16` | 16.25.0 | Frappe only by default | 3.14.11 | 24.24.0 | 11.8.10 |
 
 You can override the key, Python, Node, MariaDB version, apps and ports in the
-**New bench** form. Apps are given as `name:ref` pairs, Git URLs, or `url@ref`.
+**New bench** form. Add an app by name with an optional branch/tag and Git URL;
+the manager verifies the repository and ref with `git ls-remote` before adding
+it to the list.
 
 Tooling: `frappe-bench 5.31.1` (installed with `uv tool` on Python 3.12),
 `uv` 0.13.x, `yarn 1.22.22`, distro Redis 8.0.x, wkhtmltopdf 0.12.6.1
