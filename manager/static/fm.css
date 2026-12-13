@@ -234,9 +234,10 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
   width: 30px; height: 30px;
   border-radius: var(--radius-sm);
   display: grid; place-items: center;
-  color: var(--term-accent);
+  color: var(--accent);
   background: var(--ink);
 }
+.brand-glyph { display: block; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
 .brand-text strong { font-size: 14px; font-weight: 700; font-stretch: 92%; letter-spacing: 0.01em; text-transform: uppercase; }
 .brand-text span { font-family: var(--mono); font-size: 9px; font-weight: 500; color: var(--faint); text-transform: uppercase; letter-spacing: 0.2em; }
