@@ -6,6 +6,18 @@
 
 {% block content %}
 <div class="settings-grid">
+  <section class="panel span-2">
+    <div class="panel-head">
+      <div><span class="kicker">Appearance</span><h2>Theme</h2></div>
+      <div class="theme-options" role="group" aria-label="Colour theme">
+        <button class="theme-opt" type="button" data-theme-set="auto" aria-pressed="false">Auto</button>
+        <button class="theme-opt" type="button" data-theme-set="light" aria-pressed="false">Light</button>
+        <button class="theme-opt" type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+    <p class="subtle">Auto follows the operating system. Light and Dark pin the theme for this browser.</p>
+  </section>
+
   <section class="panel">
     <div class="panel-head"><div><span class="kicker">Access</span><h2>Root helper</h2></div>
       <span class="status-pill {{ 'status-success' if helper_ok else 'status-failed' }}"><span class="dot"></span>{{ 'authorized' if helper_ok else 'locked' }}</span>

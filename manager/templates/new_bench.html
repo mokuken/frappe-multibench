@@ -75,26 +75,24 @@
         <span class="muted">Optional</span>
       </div>
       <div class="app-picker" id="preset-apps"></div>
-      <div class="divider"></div>
-      <div class="field-grid three">
-        <label class="field">
-          <span>App name</span>
-          <input type="text" id="custom-app-name" placeholder="erpnext" autocomplete="off">
-        </label>
-        <label class="field">
-          <span>Branch / tag <em>optional</em></span>
-          <input type="text" id="custom-app-ref" placeholder="version-15" autocomplete="off">
-        </label>
-        <label class="field">
-          <span>Git URL <em>optional</em></span>
-          <input type="text" id="custom-app-url" placeholder="https://github.com/org/app" autocomplete="off">
-        </label>
+      <div class="app-adder">
+        <div class="app-adder-grid">
+          <label class="field">
+            <span>App name</span>
+            <input type="text" id="custom-app-name" placeholder="erpnext" autocomplete="off">
+          </label>
+          <label class="field">
+            <span>Branch / tag <em>optional</em></span>
+            <input type="text" id="custom-app-ref" placeholder="version-15" autocomplete="off">
+          </label>
+          <label class="field">
+            <span>Git URL <em>optional</em></span>
+            <input type="text" id="custom-app-url" placeholder="https://github.com/org/app" autocomplete="off">
+          </label>
+          <button class="btn app-adder-btn" type="button" id="add-custom-app">{{ icon('plus', 15) }} Add app</button>
+        </div>
+        <span class="app-status" id="custom-app-status" role="status" aria-live="polite">Type a name and press Add app. The repository and branch are checked before it joins the list above.</span>
       </div>
-      <div class="btn-row mt">
-        <button class="btn btn-ghost btn-sm" type="button" id="add-custom-app">{{ icon('plus', 15) }} Verify and add</button>
-        <span class="app-status" id="custom-app-status" role="status" aria-live="polite">The repository and branch are checked before the app is added.</span>
-      </div>
-      <div class="app-list" id="custom-app-list" hidden></div>
       <small class="subtle">Leave the URL blank to use <code>github.com/frappe/&lt;name&gt;</code>. Custom apps are fetched with <code>bench get-app</code>.</small>
     </section>
 
@@ -153,10 +151,12 @@
         <li><span>3</span><div><strong>Site + apps</strong><small>Creates the site, fetches apps and runs install-app + migrate.</small></div></li>
         <li><span>4</span><div><strong>Verification</strong><small>Waits for the database and prints the ready URL and credentials.</small></div></li>
       </ol>
+      {% if not helper_ok %}
       <div class="callout callout-warn">
         {{ icon('warning', 16) }}
-        <div>Creating a bench requires the root helper for systemd. Install it once with <code>./manager.sh --install-sudoers</code>.</div>
+        <div>Creating a bench needs the root helper for systemd. Install it once with <code>./manager.sh --install-sudoers</code>.</div>
       </div>
+      {% endif %}
     </section>
   </aside>
 </form>

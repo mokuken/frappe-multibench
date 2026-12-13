@@ -285,20 +285,13 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
 .side-meta a:hover { color: var(--ink-2); text-decoration: none; }
 
 /* Theme selector: a three-position switch, active position stamped in ink. */
-.theme-switch {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  padding: 0 2px;
-}
-.theme-switch > span {
-  font-family: var(--mono); font-size: 9px; font-weight: 500;
-  text-transform: uppercase; letter-spacing: 0.07em; color: var(--faint);
-}
 .theme-options {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1px; background: var(--border);
   border: 1px solid var(--border); border-radius: var(--radius-sm);
   overflow: hidden;
 }
+.panel-head .theme-options { align-self: center; }
 .theme-opt {
   border: 0; min-height: 24px; padding: 4px 7px; cursor: pointer;
   background: var(--surface); color: var(--muted);
@@ -925,7 +918,7 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
 }
 .app-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .app-main strong { font-size: 11.5px; font-weight: 600; }
-.app-main small { font-family: var(--mono); font-size: 9.5px; color: var(--faint); }
+.app-main small { font-family: var(--mono); font-size: 9.5px; color: var(--faint); overflow-wrap: anywhere; }
 .quick-apps { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 
 .action-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
@@ -997,14 +990,46 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
 }
 .app-option:has(input:checked) { border-color: var(--accent); background: var(--accent-tint); }
 .app-option .app-main { flex: 1; }
-.app-option input { accent-color: var(--accent); }
-.app-option-static { cursor: default; }
-.app-option-static .app-glyph {
-  width: 22px; height: 22px;
-  color: var(--ok); background: var(--ok-tint); border-color: transparent;
+.app-option .app-main small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-option .app-check {
+  appearance: none; -webkit-appearance: none;
+  width: 14px; height: 14px; flex: none; margin: 0;
+  display: grid; place-items: center;
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface); cursor: pointer;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
-.app-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
-.app-list[hidden] { display: none; }
+.app-option .app-check:checked { background: var(--accent); border-color: var(--accent); }
+.app-option .app-check:checked::after {
+  content: "";
+  width: 7px; height: 4px;
+  border-left: 2px solid var(--paper);
+  border-bottom: 2px solid var(--paper);
+  transform: translateY(-1px) rotate(-45deg);
+}
+.app-option-static { cursor: default; }
+.app-option-body {
+  display: flex; align-items: center; gap: 8px;
+  flex: 1; min-width: 0; cursor: pointer;
+}
+.app-remove {
+  width: 24px; height: 24px; flex: none;
+  display: grid; place-items: center; padding: 0;
+  border: 1px solid transparent; border-radius: var(--radius-sm);
+  background: transparent; color: var(--faint); cursor: pointer;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.app-remove:hover { background: var(--sunken); border-color: var(--border-strong); color: var(--bad); }
+.app-adder { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.app-adder-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+.app-adder-btn { height: 32px; }
+.app-adder .app-status { display: block; margin-top: 8px; }
+.app-adder + .subtle { display: block; margin-top: 12px; }
 .app-status { font-family: var(--mono); font-size: 9.5px; line-height: 1.45; color: var(--faint); }
 .app-status.pending { color: var(--warn); }
 .app-status.ok { color: var(--ok); }
@@ -1376,6 +1401,8 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
   .hero-actions { width: 100%; }
   .hero-actions .btn { flex: 1; }
   .preset-grid { grid-template-columns: 1fr; }
+  .app-adder-grid { grid-template-columns: 1fr; }
+  .app-adder-btn { justify-self: start; }
   .field-grid.two, .field-grid.three { grid-template-columns: 1fr; }
   .port-preview { grid-template-columns: repeat(3, 1fr); }
   .topbar-title h1 { font-size: 19px; }

@@ -425,27 +425,34 @@
   }
 
   const customApps = [];
-  const customAppList = $("#custom-app-list");
   const customAppName = $("#custom-app-name");
   const customAppRef = $("#custom-app-ref");
   const customAppUrl = $("#custom-app-url");
   const addCustomAppBtn = $("#add-custom-app");
   const customAppStatus = $("#custom-app-status");
 
+  const removedPresetApps = new Set();
+
+  function listedDefaultSpecs() {
+    const preset = selectedPreset();
+    return (preset?.dataset.apps || "")
+      .split(/\s+/)
+      .filter(Boolean)
+      .filter((spec) => !removedPresetApps.has(spec));
+  }
+
   function presetSpecs() {
-    const specs = [];
-    if (appPicker) {
-      $$('input[type="checkbox"]', appPicker).forEach((box) => {
-        if (box.checked) specs.push(box.value);
-      });
-    }
-    return specs;
+    if (!appPicker) return [];
+    return $$('input[data-preset-app]', appPicker)
+      .filter((box) => box.checked)
+      .map((box) => box.value);
   }
 
   function collectApps() {
     const customNames = new Set(customApps.map((app) => app.name.toLowerCase()));
     const apps = presetSpecs().filter((spec) => !customNames.has(spec.split(":", 1)[0].toLowerCase()));
     customApps.forEach((app) => {
+      if (app.enabled === false) return;
       apps.push({ name: app.name, ref: app.ref, url: app.url });
     });
     return apps;
@@ -466,40 +473,42 @@
   function appExists(name) {
     const wanted = name.trim().toLowerCase();
     if (!wanted) return false;
-    if (presetSpecs().some((spec) => spec.split(":", 1)[0].toLowerCase() === wanted)) return true;
+    if (listedDefaultSpecs().some((spec) => spec.split(":", 1)[0].toLowerCase() === wanted)) return true;
     return customApps.some((app) => app.name.toLowerCase() === wanted);
   }
 
-  function renderCustomApps() {
-    if (!customAppList) return;
-    customAppList.replaceChildren();
-    customAppList.hidden = !customApps.length;
-    customApps.forEach((app, index) => {
-      const row = document.createElement("div");
-      row.className = "app-option app-option-static";
-      const glyph = document.createElement("span");
-      glyph.className = "app-glyph";
-      glyph.innerHTML = icons.check;
-      const main = document.createElement("span");
-      main.className = "app-main";
-      const strong = document.createElement("strong");
-      strong.textContent = app.name;
-      const small = document.createElement("small");
-      small.textContent = [app.ref || "default branch", app.url].filter(Boolean).join(" · ");
-      main.append(strong, small);
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "btn btn-ghost btn-xs";
-      remove.textContent = "Remove";
-      remove.addEventListener("click", () => {
-        customApps.splice(index, 1);
-        renderCustomApps();
-        setAppStatus(`${app.name} removed from this bench.`, "");
-      });
-      row.append(glyph, main, remove);
-      customAppList.append(row);
-    });
-    updatePreview();
+  function buildAppRow({ spec = "", name, detail, checked, onToggle, onRemove }) {
+    const row = document.createElement("div");
+    row.className = "app-option app-option-static";
+    const body = document.createElement("label");
+    body.className = "app-option-body";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.className = "app-check";
+    box.checked = checked;
+    if (spec) {
+      box.value = spec;
+      box.dataset.presetApp = "";
+    }
+    if (onToggle) box.addEventListener("change", () => onToggle(box.checked));
+    const main = document.createElement("span");
+    main.className = "app-main";
+    const strong = document.createElement("strong");
+    strong.textContent = name;
+    const small = document.createElement("small");
+    small.textContent = detail;
+    small.title = detail;
+    main.append(strong, small);
+    body.append(box, main);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "app-remove";
+    remove.title = `Remove ${name}`;
+    remove.setAttribute("aria-label", `Remove ${name}`);
+    remove.innerHTML = icons.x;
+    remove.addEventListener("click", onRemove);
+    row.append(body, remove);
+    return row;
   }
 
   let verifyingApp = false;
@@ -526,7 +535,7 @@
         return;
       }
       customApps.push({ name: app.name, ref: app.ref || "", url: app.url || "" });
-      renderCustomApps();
+      renderApps();
       setAppStatus(
         `Verified ${app.name}${app.ref ? ` at ${app.ref}` : ""}. Add another app or create the bench.`,
         "ok"
@@ -545,37 +554,54 @@
     }
   }
 
-  function renderApps() {
+  function renderApps(reset = false) {
     if (!appPicker || !benchForm) return;
+    const prior = new Map();
+    if (reset) {
+      removedPresetApps.clear();
+    } else {
+      $$('input[data-preset-app]', appPicker).forEach((box) => prior.set(box.value, box.checked));
+    }
     appPicker.replaceChildren();
-    const preset = selectedPreset();
-    const specs = (preset?.dataset.apps || "").split(/\s+/).filter(Boolean);
-    if (!specs.length) {
+    listedDefaultSpecs().forEach((spec) => {
+      const [name, ref = ""] = spec.split(":", 2);
+      appPicker.append(
+        buildAppRow({
+          spec,
+          name,
+          detail: ref || "default branch",
+          checked: prior.has(spec) ? prior.get(spec) : true,
+          onRemove: () => {
+            removedPresetApps.add(spec);
+            renderApps();
+            setAppStatus(`${name} removed from this bench.`, "");
+          },
+        })
+      );
+    });
+    customApps.forEach((app, index) => {
+      appPicker.append(
+        buildAppRow({
+          name: app.name,
+          detail: [app.ref, app.url].filter(Boolean).join(" · ") || "default branch",
+          checked: app.enabled !== false,
+          onToggle: (checked) => {
+            app.enabled = checked;
+          },
+          onRemove: () => {
+            customApps.splice(index, 1);
+            renderApps();
+            setAppStatus(`${app.name} removed from this bench.`, "");
+          },
+        })
+      );
+    });
+    if (!appPicker.children.length) {
       const empty = document.createElement("p");
       empty.className = "muted";
-      empty.textContent = "This preset has no default apps. Add extra apps below if needed.";
+      empty.textContent = "No apps in this bench yet. Add one below to install it with the bench.";
       appPicker.append(empty);
-      updatePreview();
-      return;
     }
-    specs.forEach((spec) => {
-      const [name, ref = ""] = spec.split(":", 2);
-      const label = document.createElement("label");
-      label.className = "app-option";
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.value = spec;
-      box.checked = true;
-      const main = document.createElement("span");
-      main.className = "app-main";
-      const strong = document.createElement("strong");
-      strong.textContent = name;
-      const small = document.createElement("small");
-      small.textContent = ref || "default branch";
-      main.append(strong, small);
-      label.append(box, main);
-      appPicker.append(label);
-    });
     updatePreview();
   }
 
@@ -632,7 +658,7 @@
     if (python) python.value = preset.dataset.python || "";
     if (node) node.value = preset.dataset.node || "";
     if (mariadb) mariadb.value = preset.dataset.mariadb || "";
-    renderApps();
+    renderApps(true);
   }
 
   presetInputs.forEach((input) => input.addEventListener("change", applyPreset));

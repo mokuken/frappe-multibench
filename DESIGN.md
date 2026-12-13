@@ -15,7 +15,7 @@
 - Single-minded proposition: this app knows exactly what is running, where, and on which port.
 - Archetype: Sage / ruler (record keeper).
 - References: admire the printed faceplate of rack hardware (label above, value below, lamp beside) and the field layout of a paper service dossier (rule, caps label, mono value). Avoid SaaS admin templates with tinted stat cards and gradient buttons.
-- Mode: light and dark. Light is the paper dossier; dark is the same record printed at night on warm charcoal. Auto follows the OS, with a three-position switch (Auto / Light / Dark) in the sidebar footer.
+- Mode: light and dark. Light is the paper dossier; dark is the same record printed at night on warm charcoal. Auto follows the OS, with a three-position switch (Auto / Light / Dark) in the Appearance panel on the Settings page.
 - Constraints: Flask + Jinja + hand-written CSS. No build step, no framework, no Tailwind. Mobile edit surface is out of scope but the layout must not break below 900px. Self-hosted fonts only, no CDN calls at runtime.
 
 ## Aesthetic
@@ -105,7 +105,7 @@
 - Overlays: modal for destructive confirmation (paper card, crimson confirm revealed by `can-confirm`), right drawer for live job logs, toast stack bottom right with a 3px status edge. No backdrop blur.
 - Empty, loading, error: empty states use a dashed rule on a surface fill with one action; loading is the job drawer with streaming log; errors are a crimson-edged callout plus a toast.
 - Focus ring: `outline: 2px solid var(--accent); outline-offset: 2px` on all interactive elements. Inputs use the ring described above instead.
-- Theme switch: a three-position segmented control in the sidebar footer (Auto / Light / Dark). Segments sit in a 1px-gutter strip like the faceplate, the active position is a solid ink stamp, and `aria-pressed` marks it. Auto is the default and follows the OS live.
+- Theme switch: a three-position segmented control in the Appearance panel on the Settings page (Auto / Light / Dark). Segments sit in a 1px-gutter strip like the faceplate, the active position is a solid ink stamp, and `aria-pressed` marks it. Auto is the default and follows the OS live.
 - Live state: only a running job's dot pulses (2s ring fade). Static state is never animated.
 
 ## Motion
@@ -131,7 +131,7 @@
 ## Dark mode
 
 - Direction: the same service dossier printed at night. Warm charcoal stock, chalk ink, the orange signal lifted to amber so it still reads as a signal rather than a glow. Not a neon-on-black console, and not `#000`.
-- Activation: `Auto` / `Light` / `Dark` segmented switch in the sidebar footer. `Auto` is the default and follows `prefers-color-scheme` live; a manual choice is stored in `localStorage` (`fm-theme`). `Auto` removes the key. The choice resolves in an inline head script before the stylesheet loads, so a dark session never flashes paper.
+- Activation: `Auto` / `Light` / `Dark` segmented switch in the Appearance panel on the Settings page. `Auto` is the default and follows `prefers-color-scheme` live; a manual choice is stored in `localStorage` (`fm-theme`). `Auto` removes the key. The choice resolves in an inline head script before the stylesheet loads, so a dark session never flashes paper.
 - Implementation: `[data-theme="dark"]` re-declares the same tokens. No component rules change except two deliberate overrides: the brand stamp stays a dark tile, and terminal panes take `--term-border`. `color-scheme: dark` is declared so native controls, scrollbars and file pickers follow.
 - Dark values (role -> OKLCH), all verified against dark `--paper` `#141210`:
   - paper `oklch(0.185 0.006 70)`, surface `oklch(0.228 0.006 70)`, sunken `oklch(0.158 0.006 70)`
@@ -267,7 +267,7 @@
   - Console errors across all five views: 0.
   - Dark theme: 0 contrast failures on every page and every bench tab; 0 horizontal overflow at all seven widths; only intentional bright surfaces are primary buttons, the active theme segment and status lamps.
   - Theme resolution: `<html data-theme>` is already `dark` at `DOMContentLoaded` when a dark mode is stored, so there is no flash of paper on reload.
-  - Theme switch: 3 buttons, one `aria-pressed` at a time, 26px tall, fits the 208px sidebar well.
+  - Theme switch: 3 buttons, one `aria-pressed` at a time, 26px tall, sitting in the Appearance panel head on Settings with room for the panel title.
 - Tells caught and corrected:
   - Inter as the primary face, replaced with Archivo plus a real mono data face.
   - Three radial gradient glows and a fixed grid overlay on the body, removed. Flat paper.
@@ -303,3 +303,6 @@
 - 2026-12-14: Brand mark. The sidebar stamp now draws the same F glyph as the page favicon, in `--accent` on the existing ink tile, instead of the generic spark icon. Geometry and proportions match the favicon exactly; dark mode keeps its documented surface tile and border, with the glyph lifting to the dark accent amber.
 - 2026-12-14: Top bar. The page header is now one consistent block on every page: stable section kickers (Control room, Provision, Audit trail, System) replace state and id kickers, actions use the nav's names, a hairline separates the page actions from the refresh utility, the header column reuses the content measure so it stays aligned on wide screens, and every page takes the same two-row shape below 500px. The refresh control gained a real accessible label.
 - 2026-12-14: Usability pass (Krug / Nielsen). The header is now the same on every page: title plus one global refresh, with per-page actions removed where they duplicated the sidebar or the content. "Dashboard" header links, the third "New bench" entry point, the duplicate job-row View button and the duplicate Credentials / clear-cache / migrate / build controls on a bench are gone; migrate, cache and build now exist only in Maintenance. "Open site" and site links are only active when the web port is open, otherwise they read as offline. "Restart services" is named "Restart DB + Redis". New bench sections lost their misleading Step 1-4 labels (it is one form, not a wizard) and the create bar is sticky. The stored-backup form is gone: the side panel now only uploads a file, and stored backups restore from their archive row, which preselects the site the backup came from. Overview dropped the site-ping panel that repeated the Sites tab, and Checks now shows only the probes the health strip does not.
+- 2026-12-14: New bench apps. Preset apps and verified custom apps now share one picker: every app is the same card, with the same checkbox, accent tint and ref line, plus a compact remove control. Custom apps can be unchecked to leave them out without deleting them; preset apps can be unchecked or removed, and a removed preset app stays gone until the preset is switched. The three add fields and the button share one row, so the action sits with its inputs and stacks below 720px. Unchecked preset apps survive adding or removing a custom app, and the empty state appears only when both lists are empty.
+- 2026-12-14: New bench helper callout. The side-panel "root helper required" callout now renders only when the helper is locked, so it no longer contradicts the sidebar's "Root helper ready" state.
+- 2026-12-14: Theme placement. The Auto / Light / Dark switch moved out of the sidebar footer into an Appearance panel on the Settings page, leaving the sidebar footer for helper status and version meta. The delegated handler and pre-paint theme resolver are unchanged, so the chosen theme still applies on every page without a flash.
