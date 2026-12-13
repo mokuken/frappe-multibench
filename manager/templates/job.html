@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
 {% block title %}{{ job.title }} · {{ app_name }}{% endblock %}
-{% block kicker %}Job {{ job.id }}{% endblock %}
+{% block kicker %}Audit trail{% endblock %}
 {% block page_title %}{{ job.title }}{% endblock %}
 {% block actions %}
   {% if job.bench %}<a class="btn btn-ghost" href="/benches/{{ job.bench }}">{{ icon('server', 16) }} Open bench</a>{% endif %}
-  <a class="btn btn-ghost" href="/jobs">{{ icon('terminal', 16) }} All activity</a>
+  <a class="btn btn-ghost" href="/jobs">{{ icon('terminal', 16) }} Activity</a>
 {% endblock %}
 
 {% block content %}

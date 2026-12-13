@@ -316,18 +316,26 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
 .main { margin-left: 232px; width: calc(100% - 232px); min-width: 0; }
 .topbar {
   position: sticky; top: 0; z-index: 30;
-  display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  padding: 10px 24px;
   background: var(--paper);
   border-bottom: 1px solid var(--border);
 }
-.topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* The header shares the content column's measure, so the title and the first
+   panel edge line up on wide screens as well as on a laptop. */
+.topbar-inner {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  width: 100%; max-width: 1560px; margin: 0 auto;
+  padding: 10px 24px;
+}
+.topbar-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
 .topbar-title { min-width: 0; }
 .topbar-title .kicker { display: block; margin-bottom: 2px; }
 .topbar-title h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title-fade { font-family: var(--mono); font-size: 0.62em; font-weight: 400; color: var(--faint); letter-spacing: 0; }
-.topbar-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.topbar-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; justify-content: flex-end; }
 .topbar-actions .btn { height: 32px; }
+/* A hairline divides page actions from the utility refresh control, so the
+   same action block reads as "page actions | utility" on every page. */
+.topbar-rule { width: 1px; height: 20px; margin: 0 3px; background: var(--border); flex: none; }
 .content { padding: 20px 24px 56px; max-width: 1560px; margin: 0 auto; }
 
 /* ---------------------------------------------------------------- controls */
@@ -1377,7 +1385,7 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
   body.sidebar-open::after { content: ""; position: fixed; inset: 0; background: var(--scrim-soft); z-index: 35; }
   .main { margin-left: 0; width: 100%; }
   .mobile-only { display: inline-grid; }
-  .topbar { padding: 10px 16px; }
+  .topbar-inner { padding: 10px 16px; }
   .content { padding: 16px 16px 48px; }
   .settings-grid { grid-template-columns: 1fr; }
   .settings-grid .span-2 { grid-column: span 1; }
@@ -1415,6 +1423,14 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
   }
   .matrix-frappe { border-left: 0; border-top: 1px solid var(--border); }
   .matrix-actions { align-items: flex-start; }
+}
+@media (max-width: 500px) {
+  /* One shared header shape on phones: title row, then every page action on
+     its own row. Pages with one action and pages with two no longer produce
+     different header heights. */
+  .topbar-inner { flex-wrap: wrap; row-gap: 8px; }
+  .topbar-left { flex: 1 1 100%; }
+  .topbar-actions { flex: 1 1 100%; justify-content: flex-start; }
 }
 @media (max-width: 460px) {
   .summary-grid { grid-template-columns: 1fr; }

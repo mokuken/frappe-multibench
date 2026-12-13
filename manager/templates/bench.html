@@ -3,7 +3,7 @@
 {% set b = bench %}
 {% set st = b.status %}
 {% block title %}{{ b.key }}-bench · {{ app_name }}{% endblock %}
-{% block kicker %}{{ 'Running' if st.stack.running else 'Bench' }}{% endblock %}
+{% block kicker %}Control room{% endblock %}
 {% block page_title %}{{ b.key }}<span class="title-fade">-bench</span>{% endblock %}
 {% block actions %}
   <a class="btn btn-ghost" href="{{ b.web_url }}" target="_blank" rel="noreferrer">{{ icon('external', 16) }} Open site</a>

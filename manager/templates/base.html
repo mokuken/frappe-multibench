@@ -76,16 +76,19 @@
 
     <main class="main">
       <header class="topbar">
-        <div class="topbar-left">
-          <button class="icon-btn mobile-only" type="button" data-toggle-sidebar aria-label="Menu">{{ icon('menu') }}</button>
-          <div class="topbar-title">
-            <span class="kicker">{% block kicker %}Workbench{% endblock %}</span>
-            <h1>{% block page_title %}Dashboard{% endblock %}</h1>
+        <div class="topbar-inner">
+          <div class="topbar-left">
+            <button class="icon-btn mobile-only" type="button" data-toggle-sidebar aria-label="Menu">{{ icon('menu') }}</button>
+            <div class="topbar-title">
+              <span class="kicker">{% block kicker %}Control room{% endblock %}</span>
+              <h1>{% block page_title %}Dashboard{% endblock %}</h1>
+            </div>
           </div>
-        </div>
-        <div class="topbar-actions">
-          {% block actions %}{% endblock %}
-          <button class="icon-btn" type="button" title="Refresh" onclick="location.reload()">{{ icon('refresh') }}</button>
+          <div class="topbar-actions">
+            {% block actions %}{% endblock %}
+            <span class="topbar-rule" aria-hidden="true"></span>
+            <button class="icon-btn" type="button" title="Refresh page" aria-label="Refresh page" onclick="location.reload()">{{ icon('refresh') }}</button>
+          </div>
         </div>
       </header>
 
