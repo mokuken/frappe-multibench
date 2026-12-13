@@ -234,6 +234,42 @@
   // ------------------------------------------------------------------ sidebar
   $("[data-toggle-sidebar]")?.addEventListener("click", () => document.body.classList.toggle("sidebar-open"));
 
+  // ------------------------------------------------------------------ theme
+  const themeMedia = window.matchMedia("(prefers-color-scheme: dark)");
+  const themeMeta = $('meta[name="theme-color"]');
+  const themeColors = { dark: "#141210", light: "#f8f6f3" };
+
+  function paintTheme(mode) {
+    const dark = mode === "dark" || (mode === "auto" && themeMedia.matches);
+    const root = document.documentElement;
+    root.dataset.theme = dark ? "dark" : "light";
+    root.dataset.themeMode = mode;
+    if (themeMeta) themeMeta.content = themeColors[dark ? "dark" : "light"];
+    $$("[data-theme-set]").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.themeSet === mode));
+    });
+  }
+
+  // Delegated: the switch keeps working regardless of when the buttons render.
+  document.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target.closest("[data-theme-set]") : null;
+    if (!target) return;
+    const mode = target.dataset.themeSet || "auto";
+    try {
+      if (mode === "auto") localStorage.removeItem("fm-theme");
+      else localStorage.setItem("fm-theme", mode);
+    } catch (error) {
+      /* storage disabled: the choice still applies to this page */
+    }
+    paintTheme(mode);
+  });
+
+  themeMedia.addEventListener("change", () => {
+    if (document.documentElement.dataset.themeMode === "auto") paintTheme("auto");
+  });
+
+  paintTheme(document.documentElement.dataset.themeMode || "auto");
+
   // ------------------------------------------------------------------ copy
   $$("[data-copy]").forEach((btn) => {
     btn.addEventListener("click", async () => {

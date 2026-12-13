@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import hmac
 import json
 import os
@@ -44,6 +45,21 @@ jobs = JobManager(settings, secrets)
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
+
+
+def _asset_version() -> str:
+    """Fingerprint the static bundle so browsers cannot keep a stale script or stylesheet.
+
+    Computed per render rather than once at import: a stylesheet edited while the
+    server runs still gets a fresh URL, and the old one stops being marked immutable.
+    """
+    digest = hashlib.sha1()
+    for path in sorted(STATIC_DIR.rglob("*")):
+        if path.is_file():
+            stat = path.stat()
+            digest.update(path.relative_to(STATIC_DIR).as_posix().encode())
+            digest.update(f"{stat.st_mtime_ns}:{stat.st_size}".encode())
+    return digest.hexdigest()[:10]
 
 app = FastAPI(title=APP_NAME, version=APP_VERSION, docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -99,6 +115,7 @@ def _render(request: Request, template: str, context: dict[str, Any], status_cod
         "request": request,
         "app_name": APP_NAME,
         "app_version": APP_VERSION,
+        "asset_v": _asset_version(),
         "now": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "helper_ok": helper_available(settings)[0],
         "helper_detail": helper_available(settings)[1],
@@ -177,6 +194,13 @@ async def security_middleware(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     if path.startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-store")
+    elif path.startswith("/static/"):
+        # Versioned URLs are immutable; anything else must revalidate so a new
+        # deploy is never served a stale stylesheet or script.
+        if request.query_params.get("v") == _asset_version():
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            response.headers.setdefault("Cache-Control", "no-cache")
     return response
 
 

@@ -4,10 +4,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f8f6f3">
+  <script>
+    // Resolve the theme before first paint so a dark session never flashes paper.
+    (function () {
+      var mode = "auto";
+      try { mode = localStorage.getItem("fm-theme") || "auto"; } catch (e) {}
+      var dark = mode === "dark" || (mode === "auto" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      var root = document.documentElement;
+      root.dataset.theme = dark ? "dark" : "light";
+      root.dataset.themeMode = mode;
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.content = dark ? "#141210" : "#f8f6f3";
+    })();
+  </script>
   <title>{% block title %}{{ app_name }}{% endblock %}</title>
-  <link rel="stylesheet" href="/static/fm.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230b1220'/><path d='M9 23V9h13l-3 4h-6v3h7l-3 4h-4v3z' fill='%235eead4'/></svg>">
+  <link rel="preload" href="/static/fonts/archivo-400800-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/static/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/fm.css?v={{ asset_v }}">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='3' fill='%23211d1a'/><path d='M9 23V9h13l-3 4h-6v3h7l-3 4h-4v3z' fill='%23ec6500'/></svg>">
 </head>
 <body data-page="{{ page or '' }}">
   <div class="app-shell">
@@ -36,6 +52,14 @@
           <div>
             <strong>{{ 'Root helper ready' if helper_ok else 'Helper locked' }}</strong>
             <span>{{ 'Create, start, stop and delete enabled' if helper_ok else 'Read-only until sudoers is installed' }}</span>
+          </div>
+        </div>
+        <div class="theme-switch" role="group" aria-label="Colour theme">
+          <span>Theme</span>
+          <div class="theme-options">
+            <button class="theme-opt" type="button" data-theme-set="auto" aria-pressed="false">Auto</button>
+            <button class="theme-opt" type="button" data-theme-set="light" aria-pressed="false">Light</button>
+            <button class="theme-opt" type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
           </div>
         </div>
         <div class="side-meta">
@@ -123,7 +147,7 @@
     </div>
   </aside>
 
-  <script src="/static/fm.js"></script>
+  <script src="/static/fm.js?v={{ asset_v }}"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

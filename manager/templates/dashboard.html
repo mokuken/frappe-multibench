@@ -70,12 +70,12 @@
     <div class="bench-services">
       {% for role, label in [('db','MariaDB'), ('cache','Redis cache'), ('queue','Redis queue')] %}
       {% set unit = st.units[role] %}
-      <span class="service {{ 'ok' if unit.active == 'active' else 'bad' }}" title="{{ unit.unit }} · {{ unit.enabled }}">
-        <span class="dot"></span>{{ label }}
+      <span class="service {{ 'ok' if unit.active == 'active' else 'bad' }}" title="{{ unit.unit }} · {{ unit.enabled }} · port {{ b.ports[role] }}">
+        <span class="dot"></span>{{ label }}<em class="service-port">{{ b.ports[role] }}</em>
       </span>
       {% endfor %}
-      <span class="service {{ 'ok' if st.web_open else 'bad' }}">
-        <span class="dot"></span>Web :{{ b.ports.web }}
+      <span class="service {{ 'ok' if st.web_open else 'bad' }}" title="Web · port {{ b.ports.web }}">
+        <span class="dot"></span>Web<em class="service-port">{{ b.ports.web }}</em>
       </span>
     </div>
 

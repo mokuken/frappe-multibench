@@ -12,7 +12,7 @@
 
 {% block content %}
 <div class="bench-page" data-bench-key="{{ b.key }}" data-bench-site="{{ b.site }}">
-  <div class="bench-hero">
+  <div class="bench-hero {{ 'is-running' if st.stack.running else '' }}">
     <div class="hero-main">
       <div class="hero-badges">
         <span class="badge badge-version">{{ b.frappe_ref or ('Frappe ' + b.frappe_version) }}</span>
