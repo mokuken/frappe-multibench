@@ -224,13 +224,19 @@ async def dashboard(request: Request):
 async def new_bench_page(request: Request):
     ports = registry.allocate_ports()
     presets = all_presets(settings)
+    requested = request.query_params.get("preset", "")
+    default_preset = (
+        requested
+        if requested in presets
+        else "v15" if "v15" in presets else next(iter(presets), "")
+    )
     return _render(
         request,
         "new_bench.html",
         {
             "page": "new",
             "presets": presets,
-            "default_preset": "v15" if "v15" in presets else next(iter(presets), ""),
+            "default_preset": default_preset,
             "suggested_ports": ports,
             "suggested_key": "",
         },
@@ -278,12 +284,15 @@ async def job_page(request: Request, job_id: str):
 
 @app.get("/presets", response_class=HTMLResponse)
 async def presets_page(request: Request):
+    presets = all_presets(settings)
     return _render(
         request,
         "presets.html",
         {
             "page": "presets",
-            "presets": all_presets(settings),
+            "verified_presets": {
+                key: value for key, value in presets.items() if not value.get("custom")
+            },
             "custom_presets": custom_presets(settings),
         },
     )

@@ -351,7 +351,9 @@
         watchJob(data.job, redirect || refresh);
         toast("Job started", data.job.title, "ok");
       } else {
-        toast("Done", url, "ok");
+        const success = form.dataset.success;
+        if (success) toast(success, form.dataset.successDetail || "", "ok");
+        else toast("Done", url, "ok");
         if (refresh || form.dataset.afterJob) setTimeout(() => location.reload(), 700);
       }
     } catch (err) {
@@ -944,6 +946,65 @@
       form.querySelector('[name="app_name"]').value = btn.dataset.fillApp || "";
       form.querySelector('[name="app_ref"]').value = btn.dataset.fillRef || "";
       form.querySelector('[name="app_url"]').value = "";
+    });
+  });
+
+  // ------------------------------------------------------------------ preset register
+  const presetForm = $("#preset-form");
+  $$("[data-seed-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!presetForm) return;
+      const fill = (name, value) => {
+        const input = presetForm.querySelector(`[name="${name}"]`);
+        if (input) input.value = value || "";
+      };
+      fill("frappe_ref", btn.dataset.frappeRef);
+      fill("frappe_version", btn.dataset.frappeVersion);
+      fill("python", btn.dataset.python);
+      fill("node", btn.dataset.node);
+      fill("mariadb", btn.dataset.mariadb);
+      fill("apps", btn.dataset.apps);
+      presetForm.querySelector('[name="label"]')?.focus();
+      toast("Pins copied", `${btn.dataset.seedPreset || "Verified matrix"}: name the matrix, then save.`, "ok");
+    });
+  });
+
+  $$("[data-delete-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.deletePreset;
+      const label = btn.dataset.presetLabel || key;
+      const body = document.createElement("div");
+      body.append(
+        Object.assign(document.createElement("p"), {
+          textContent: `This removes ${label} from the presets page and the new bench form. Benches already created from it keep working.`,
+        })
+      );
+      openModal({
+        kicker: "Remove matrix",
+        title: `Remove ${label}?`,
+        body,
+        confirmLabel: "Remove matrix",
+        danger: true,
+        action: async () => {
+          await request(`/api/presets/${encodeURIComponent(key)}/delete`, { method: "POST", json: {} });
+          closeModal();
+          toast("Matrix removed", label, "ok");
+          setTimeout(() => location.reload(), 600);
+        },
+      });
+    });
+  });
+
+  $$("[data-focus-field]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const field = $(btn.dataset.focusField);
+      if (!field) return;
+      const rect = field.getBoundingClientRect();
+      const inView = rect.top >= 0 && rect.bottom <= window.innerHeight;
+      field.focus({ preventScroll: true });
+      if (inView) return;
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      field.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
     });
   });
 

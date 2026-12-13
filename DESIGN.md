@@ -22,7 +22,7 @@
 
 - Direction: Service dossier, light. Paper stock, printer's ink, safety orange as the only chromatic signal.
 - Defining trait: every grouped region is separated by a 1px rule, and every label is a stencilled mono caps label. Colour is reserved for state, never for decoration.
-- Signature move: the port faceplate. Services render as hairline-divided plate cells with a caps label, a mono port number and a solid lamp. It appears at three scales: the bench health strip, the dashboard service row, and the new-bench port preview.
+- Signature move: the port faceplate. Services render as hairline-divided plate cells with a caps label, a mono port number and a solid lamp. It appears at four scales: the bench health strip, the dashboard service row, the new-bench port preview, and the runtime pins on the presets register. On the presets page each build matrix is a ruled band with a condensed series stamp, a three-socket runtime faceplate, its default apps and a direct route into a new bench.
 
 ## Typography
 
@@ -93,13 +93,14 @@
 - Spacing rhythm: tight within a group (4 to 8px), one rule or 14 to 16px between groups, 24 to 32px between page sections.
 - Signature layout move: the summary row is one ruled strip divided by 1px gutters rather than four detached cards. The same gutter technique builds the health faceplate and the service row, so the page reads as one continuous record.
 - Density: dense. Desktop-first. Scanning pattern: F, left label column then values.
-- Responsive: desktop-first. Breakpoints at 1280 (summary 2-up, health 3-up), 1080 (splits stack), 900 (sidebar becomes an overlay), 720 (single column grid, 2-up summary), 460 (single column summary).
+- Responsive: desktop-first. Breakpoints at 1280 (summary 2-up, health 3-up), 1080 (splits stack), 900 (sidebar becomes an overlay), 720 (single column grid, 2-up summary), 460 (single column summary). Page-specific: 1440 is the minimum for the presets register beside its entry form, so the five-column band and the runtime plate never squeeze on laptop widths; 820 and 560 restack a matrix row (series and action, then Frappe pin, runtime plate, apps).
 
 ## Components and states
 
 - Button hierarchy: primary = solid ink on paper (the stamp), secondary = hairline outline on surface, tertiary = ghost text with icon, danger = solid crimson, danger-ghost = pale crimson fill with crimson text. Heights 32 / 28 / 24 / 40 for lg. States: hover shifts background one surface step and border one step, active translates 1px, focus shows a 2px accent ring with 2px offset, disabled drops to 45% opacity, loading uses the job drawer and toast rather than a spinner button.
 - Inputs: caps mono label above, 32px control, 2px radius, white surface with a strong hairline. Focus = ink border plus a 3px accent-tint ring. Errors surface through toast and banner, not inline red labels, matching the existing app behaviour.
 - Tables: left aligned text, right aligned numerics, tabular numerals, 1px row rules, no zebra striping. Header is a caps mono label with a stronger rule underneath. Row hover uses the sunken surface only.
+- Register rows: the presets page sets one build matrix per ruled band. A fixed series cell stamps the key in condensed Archivo, the Frappe pin and its note take the flexible cell, the runtime pins render as a three-socket faceplate, and default apps sit as mono chips beside one row action. Custom matrices reuse the band with the matrix name in the stamp cell. Seed chips above the form copy a verified matrix's pins without its name; the row action is a 24px link and removal is a 30px icon button.
 - Overlays: modal for destructive confirmation (paper card, crimson confirm revealed by `can-confirm`), right drawer for live job logs, toast stack bottom right with a 3px status edge. No backdrop blur.
 - Empty, loading, error: empty states use a dashed rule on a surface fill with one action; loading is the job drawer with streaming log; errors are a crimson-edged callout plus a toast.
 - Focus ring: `outline: 2px solid var(--accent); outline-offset: 2px` on all interactive elements. Inputs use the ring described above instead.
@@ -281,6 +282,14 @@
   - `button` and `input` did not inherit the type stack, so icon buttons and bare inputs rendered in Arial at 13.33px. Fixed with a control reset.
   - Inline `code` inside 9px labels shrank to 8.1px. Code now matches its context size.
   - `#advanced` on the new-bench form would have been permanently visible, because author `display` overrides the `[hidden]` attribute. Explicit `[hidden]` reset added.
+- Date: 2026-12-14 | Scope: presets page | Result: pass. Measured in Chromium against the live server.
+  - Horizontal overflow: 0 at 1440, 1366, 1321, 1320, 1280, 1080, 900, 820, 720, 560, 460, 390 and 320px. The register becomes one column under 1440px, so the side form never squeezes the runtime plate or a custom matrix note.
+  - Clipped cells: 0 after app chips were allowed to wrap inside their column; the pinned ref no longer runs into the action column.
+  - Radii: 2px controls and 4px panels only. Fonts: series stamps resolve to Archivo (width axis at 82%), pins and labels to IBM Plex Mono. Smallest rendered type: 9px.
+  - Contrast on the register, both themes: lowest pair 5.44:1 (9px caps label on surface, light); notes at 6.73:1 light and 7.09:1 dark.
+  - Row heights: verified bands 91 to 135px in the side-form tier at 1440px and above, 226 to 240px stacked at 820px, 290 to 304px on phones. A custom band carrying a 150-character note measures 135px at 1440 and 312px once stacked at 820px, so a long note lengthens its own band instead of clipping.
+  - Keyboard: Tab reaches every row action and seed chip with the shared 2px accent ring; Enter on a seed chip fills the form and moves focus to the name field.
+  - Flows: row action preselects the preset on `/benches/new`; seed chips copy all six technical fields; the empty-state and section-head shortcuts focus the name; removal uses the shared confirmation modal. Console errors on load: 0; an intentionally invalid submit returns a 400 that the toast reports.
 
 ## Changelog
 
@@ -289,4 +298,5 @@
 - 2026-12-13: Dark mode. Added the night-ledger token block, a no-flash theme resolver and the Auto / Light / Dark switch. Tokenised every remaining literal so scrims, rail shadow, pulse and terminal edges invert with the theme.
 - 2026-12-13: Asset delivery. Fingerprinted static URLs plus cache headers, after a stale `fm.js` left the theme switch visible but unwired in an existing browser session. The theme click handler is delegated on `document`, so it survives re-rendered markup as well as cache mismatches.
 - 2026-12-13: Bench key suffix. `-bench` wrapped at the hyphen inside the fixed-width suffix, stacking the dash above the word. The suffix is now `flex: 0 0 auto; white-space: nowrap` and the input carries `min-width: 0`, so the affix stays on one line from 320px up.
+- 2026-12-14: Presets register. Replaced the plain preset table and the full-width custom form with a register of ruled matrix bands and a compact entry form beside it. Verified rows stamp the series in condensed Archivo and draw the three runtime pins as a faceplate; notes are now visible, each row links into a bench with that preset preselected, and custom rows use the shared confirmation modal for removal. Added seed chips that copy a verified matrix's pins into the form, an empty state that focuses the name field, and a matching "Matrix saved" toast on submit.
 - 2026-12-14: Brand mark. The sidebar stamp now draws the same F glyph as the page favicon, in `--accent` on the existing ink tile, instead of the generic spark icon. Geometry and proportions match the favicon exactly; dark mode keeps its documented surface tile and border, with the glyph lifting to the dark accent amber.
