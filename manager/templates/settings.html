@@ -5,6 +5,7 @@
 {% block page_title %}Settings{% endblock %}
 
 {% block content %}
+<p class="page-intro">Settings are read from the environment when the manager starts; this page reports what is active. The only change you can make here is the theme.</p>
 <div class="settings-grid">
   <section class="panel span-2">
     <div class="panel-head">
@@ -23,6 +24,7 @@
       <span class="status-pill {{ 'status-success' if helper_ok else 'status-failed' }}"><span class="dot"></span>{{ 'authorized' if helper_ok else 'locked' }}</span>
     </div>
     <p>The web UI runs as <code>{{ settings.user }}</code>. Starting, stopping, creating and deleting systemd services goes through a narrow root helper. Install it once:</p>
+    <p class="panel-note">Without it the manager stays read-only: you can still browse benches, read logs and download backups.</p>
     <div class="command-line"><code>./manager.sh --install-sudoers</code><button class="icon-btn" type="button" data-copy="./manager.sh --install-sudoers">{{ icon('copy', 15) }}</button></div>
     <p class="subtle">{{ helper_detail }}</p>
     <button class="btn btn-ghost btn-sm" type="button" data-api="/api/helper/check" data-reload="1">{{ icon('refresh', 14) }} Re-check helper</button>
@@ -30,6 +32,7 @@
 
   <section class="panel">
     <div class="panel-head"><div><span class="kicker">Bind</span><h2>Manager server</h2></div></div>
+    <p class="panel-note">Where this UI listens and how it authenticates. Change these with environment variables, then restart the manager.</p>
     <div class="kv-list compact">
       <div><span>URL</span><code>http://{{ settings.host }}:{{ settings.port }}</code></div>
       <div><span>Bind address</span><code>{{ settings.host }}</code></div>
@@ -42,6 +45,7 @@
 
   <section class="panel">
     <div class="panel-head"><div><span class="kicker">Paths</span><h2>Installation</h2></div></div>
+    <p class="panel-note">Where the manager keeps benches, services, secrets and backups. Useful when you need to inspect a file directly.</p>
     <div class="kv-list compact">
       <div><span>Install root</span><code>{{ settings.root }}</code></div>
       <div><span>Repository</span><code>{{ settings.repo_root }}</code></div>
@@ -57,6 +61,7 @@
 
   <section class="panel">
     <div class="panel-head"><div><span class="kicker">Runtimes</span><h2>Installed toolchains</h2></div></div>
+    <p class="panel-note">Python, Node and MariaDB versions available to new benches. A preset pins one of each.</p>
     <div class="install-list">
       <div><span>Python (uv)</span>{% for v in versions.python %}<span class="chip">{{ v }}</span>{% endfor %}{% if not versions.python %}<span class="muted">none found</span>{% endif %}</div>
       <div><span>Node (nvm)</span>{% for v in versions.node %}<span class="chip">{{ v }}</span>{% endfor %}{% if not versions.node %}<span class="muted">none found</span>{% endif %}</div>
@@ -66,6 +71,7 @@
 
   <section class="panel span-2">
     <div class="panel-head"><div><span class="kicker">Operations</span><h2>Useful commands</h2></div></div>
+    <p class="panel-note">Run these in a terminal from the repository root. They are not run from this page.</p>
     <div class="command-list">
       <div><span>Start the manager</span><div class="command-line"><code>./manager.sh</code><button class="icon-btn" type="button" data-copy="./manager.sh">{{ icon('copy', 15) }}</button></div></div>
       <div><span>Custom port</span><div class="command-line"><code>./manager.sh --port 8091</code><button class="icon-btn" type="button" data-copy="./manager.sh --port 8091">{{ icon('copy', 15) }}</button></div></div>

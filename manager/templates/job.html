@@ -6,6 +6,10 @@
 
 {% block content %}
 <div class="job-page" data-job-live="{{ job.id if job.status in ['queued','running'] else '' }}">
+  <p class="page-intro">
+    {% if job.status in ['queued','running'] %}This job is still running. The log updates live, and leaving this page does not stop it.{% elif job.status == 'failed' %}This job failed. The error and the last lines of the log explain what happened.{% elif job.status == 'cancelled' %}This job was cancelled. The log shows how far it got.{% else %}This job finished. The log below is its complete output.{% endif %}
+    <a href="/jobs">Back to Activity</a>
+  </p>
   <div class="job-summary">
     <span class="status-pill status-{{ job.status }}"><span class="dot"></span>{{ job.status }}</span>
     <span class="mono subtle">{{ job.kind }}</span>

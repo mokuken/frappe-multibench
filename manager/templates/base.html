@@ -26,6 +26,7 @@
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='3' fill='%23211d1a'/><path d='M9 23V9h13l-3 4h-6v3h7l-3 4h-4v3z' fill='%23ec6500'/></svg>">
 </head>
 <body data-page="{{ page or '' }}">
+  <a class="skip-link" href="#main-content">Skip to content</a>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="/">
@@ -39,24 +40,24 @@
 
       <nav class="nav">
         <span class="nav-label">Control room</span>
-        <a class="nav-link {{ 'active' if page == 'dashboard' }}" href="/">{{ icon('dashboard') }}<span>Dashboard</span></a>
-        <a class="nav-link {{ 'active' if page == 'new' }}" href="/benches/new">{{ icon('plus') }}<span>New bench</span></a>
-        <a class="nav-link {{ 'active' if page == 'presets' }}" href="/presets">{{ icon('app') }}<span>Presets</span></a>
-        <a class="nav-link {{ 'active' if page == 'jobs' }}" href="/jobs">
+        <a class="nav-link {{ 'active' if page in ['dashboard', 'bench'] }}" href="/" {% if page in ['dashboard', 'bench'] %}aria-current="page"{% endif %}>{{ icon('dashboard') }}<span>Dashboard</span></a>
+        <a class="nav-link {{ 'active' if page == 'new' }}" href="/benches/new" {% if page == 'new' %}aria-current="page"{% endif %}>{{ icon('plus') }}<span>New bench</span></a>
+        <a class="nav-link {{ 'active' if page == 'presets' }}" href="/presets" {% if page == 'presets' %}aria-current="page"{% endif %}>{{ icon('app') }}<span>Presets</span></a>
+        <a class="nav-link {{ 'active' if page == 'jobs' }}" href="/jobs" {% if page == 'jobs' %}aria-current="page"{% endif %}>
           {{ icon('terminal') }}<span>Activity</span>
           {% if recent_jobs %}<span class="nav-count">{{ recent_jobs|length }}</span>{% endif %}
         </a>
         <span class="nav-label">System</span>
-        <a class="nav-link {{ 'active' if page == 'settings' }}" href="/settings">{{ icon('settings') }}<span>Settings</span></a>
-        <a class="nav-link {{ 'active' if page == 'health' }}" href="/health">{{ icon('activity') }}<span>Health</span></a>
+        <a class="nav-link {{ 'active' if page == 'settings' }}" href="/settings" {% if page == 'settings' %}aria-current="page"{% endif %}>{{ icon('settings') }}<span>Settings</span></a>
+        <a class="nav-link {{ 'active' if page == 'health' }}" href="/health" {% if page == 'health' %}aria-current="page"{% endif %}>{{ icon('activity') }}<span>Health</span></a>
       </nav>
 
       <div class="sidebar-foot">
         <div class="side-status {{ 'ok' if helper_ok else 'warn' }}">
           <span class="dot"></span>
           <div>
-            <strong>{{ 'Root helper ready' if helper_ok else 'Helper locked' }}</strong>
-            <span>{{ 'Create, start, stop and delete enabled' if helper_ok else 'Read-only until sudoers is installed' }}</span>
+            <strong>{{ 'Root helper ready' if helper_ok else 'Setup incomplete' }}</strong>
+            <span>{{ 'Create, start, stop and delete enabled' if helper_ok else 'One-time setup unlocks create and start' }}</span>
           </div>
         </div>
         <div class="side-meta">
@@ -66,7 +67,7 @@
       </div>
     </aside>
 
-    <main class="main">
+    <main class="main" id="main-content" tabindex="-1">
       <header class="topbar">
         <div class="topbar-inner">
           <div class="topbar-left">
@@ -77,7 +78,7 @@
             </div>
           </div>
           <div class="topbar-actions">
-            <button class="icon-btn" type="button" title="Refresh page" aria-label="Refresh page" onclick="location.reload()">{{ icon('refresh') }}</button>
+            <button class="icon-btn" type="button" title="Reload this page" aria-label="Reload this page" onclick="location.reload()">{{ icon('refresh') }}</button>
           </div>
         </div>
       </header>
@@ -87,8 +88,8 @@
         <div class="banner banner-warn" id="helper-banner">
           <span class="banner-icon">{{ icon('shield') }}</span>
           <div class="banner-body">
-            <strong>Root helper not authorized</strong>
-            <span>Viewing, backups, apps and database restores already work. To start/stop/create/delete systemd services, run once in a terminal:</span>
+            <strong>One-time setup needed</strong>
+            <span>You can browse benches, read logs and download backups. Creating, starting or stopping a bench needs the root helper. Run this once in a terminal, then re-check:</span>
             <code>./manager.sh --install-sudoers</code>
             <span class="banner-detail">{{ helper_detail }}</span>
           </div>

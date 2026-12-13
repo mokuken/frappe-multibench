@@ -5,6 +5,7 @@
 {% block page_title %}Activity{% endblock %}
 
 {% block content %}
+<p class="page-intro">Every action in the manager runs as a background job. This is the full history; open a row to read the command output and any error.</p>
 <section class="panel">
   <div class="panel-head">
     <div><span class="kicker">Jobs</span><h2>Every action, logged</h2></div>
@@ -28,7 +29,12 @@
     </table>
   </div>
   {% else %}
-  <div class="empty-inline">{{ icon('terminal', 22) }}<span>No jobs have run yet.</span></div>
+  <div class="empty-state">
+    <span class="empty-icon">{{ icon('terminal', 26) }}</span>
+    <h2>No jobs yet</h2>
+    <p>Creating a bench or running a maintenance action starts a job. It will appear here with its full log.</p>
+    <a class="btn btn-primary" href="/benches/new">{{ icon('plus', 16) }} Create a bench</a>
+  </div>
   {% endif %}
 </section>
 {% endblock %}

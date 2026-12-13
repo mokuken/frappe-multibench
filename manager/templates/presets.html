@@ -5,14 +5,15 @@
 {% block page_title %}Presets{% endblock %}
 
 {% block content %}
+<p class="page-intro"><strong>Presets</strong> are tested combinations of Frappe, Python, Node and MariaDB. Verified presets are maintained by the manager; custom presets are yours. Pick either when you create a bench.</p>
 <div class="matrix-layout">
   <div class="matrix-main">
     <section class="panel">
       <div class="panel-head">
-        <div><span class="kicker">Verified</span><h2>Pinned build matrices</h2></div>
-        <span class="badge">{{ verified_presets|length }} pinned</span>
+        <div><span class="kicker">Verified</span><h2>Verified presets</h2></div>
+        <span class="badge">{{ verified_presets|length }} presets</span>
       </div>
-      <p class="subtle">Frappe pinned to the newest release of each major, with the Python, Node and MariaDB versions that support it. Each matrix installs ERPNext by default; add or remove apps when you create a bench.</p>
+      <p class="subtle">Frappe follows the newest release of each major, with the Python, Node and MariaDB versions that support it. Each preset installs ERPNext by default; add or remove apps when you create a bench.</p>
       <div class="matrix-list">
         {% for key, preset in verified_presets.items() %}
         <div class="matrix-row">
@@ -21,12 +22,12 @@
             <strong class="matrix-id">{{ key }}</strong>
           </div>
           <div class="matrix-cell matrix-frappe">
-            <span class="matrix-label">Frappe pin</span>
+            <span class="matrix-label">Frappe version</span>
             <code class="matrix-ref">{{ preset.frappe_ref }}</code>
             {% if preset.note %}<p class="matrix-note">{{ preset.note }}</p>{% endif %}
           </div>
           <div class="matrix-cell matrix-pins-cell">
-            <span class="matrix-label">Runtime pins</span>
+            <span class="matrix-label">Toolchain versions</span>
             <div class="matrix-pins">
               <div class="matrix-pin"><span>Python</span><code>{{ preset.python }}</code></div>
               <div class="matrix-pin"><span>Node</span><code>{{ preset.node }}</code></div>
@@ -42,9 +43,6 @@
               {% endfor %}
               {% if not preset.apps %}<span class="muted">frappe only</span>{% endif %}
             </div>
-          </div>
-          <div class="matrix-cell matrix-actions">
-            <a class="btn btn-ghost btn-xs" href="/benches/new?preset={{ key }}" title="Create a bench from {{ preset.label }}" aria-label="New bench from {{ preset.label }}">{{ icon('plus', 13) }} New bench</a>
           </div>
         </div>
         {% endfor %}
@@ -53,28 +51,29 @@
 
     <section class="panel">
       <div class="panel-head">
-        <div><span class="kicker">Custom</span><h2>Your matrices</h2></div>
+        <div><span class="kicker">Custom</span><h2>Your presets</h2></div>
         <div class="btn-row">
           <span class="badge">{{ custom_presets|length }} saved</span>
-          <button class="btn btn-ghost btn-xs" type="button" data-focus-field="#preset-label">{{ icon('plus', 13) }} Add matrix</button>
+          <button class="btn btn-ghost btn-xs" type="button" data-focus-field="#preset-label">{{ icon('plus', 13) }} Add preset</button>
         </div>
       </div>
+      <p class="panel-note">Custom presets work exactly like verified ones on the New bench page. Use them for a version combination you reuse.</p>
       {% if custom_presets %}
       <div class="matrix-list is-custom">
         {% for key, preset in custom_presets.items() %}
         <div class="matrix-row is-custom">
           <div class="matrix-cell matrix-series">
-            <span class="matrix-label">Matrix</span>
+            <span class="matrix-label">Preset</span>
             <strong class="matrix-name">{{ preset.label }}</strong>
             <span class="matrix-key">{{ key }}</span>
           </div>
           <div class="matrix-cell matrix-frappe">
-            <span class="matrix-label">Frappe pin</span>
+            <span class="matrix-label">Frappe version</span>
             <code class="matrix-ref">{{ preset.frappe_ref }}</code>
             {% if preset.note %}<p class="matrix-note">{{ preset.note }}</p>{% endif %}
           </div>
           <div class="matrix-cell matrix-pins-cell">
-            <span class="matrix-label">Runtime pins</span>
+            <span class="matrix-label">Toolchain versions</span>
             <div class="matrix-pins">
               <div class="matrix-pin"><span>Python</span><code>{{ preset.python }}</code></div>
               <div class="matrix-pin"><span>Node</span><code>{{ preset.node }}</code></div>
@@ -92,7 +91,6 @@
             </div>
           </div>
           <div class="matrix-cell matrix-actions">
-            <a class="btn btn-ghost btn-xs" href="/benches/new?preset={{ key }}" title="Create a bench from {{ preset.label }}" aria-label="New bench from {{ preset.label }}">{{ icon('plus', 13) }} New bench</a>
             <button class="icon-btn" type="button" title="Remove {{ preset.label }}" aria-label="Remove {{ preset.label }}" data-delete-preset="{{ key }}" data-preset-label="{{ preset.label }}">{{ icon('trash', 15) }}</button>
           </div>
         </div>
@@ -102,27 +100,27 @@
       <div class="matrix-empty">
         <span class="matrix-empty-icon">{{ icon('app', 18) }}</span>
         <div>
-          <strong>No custom matrices yet</strong>
-          <p>Use the form to copy a verified matrix and adjust its pins, or enter a stack from scratch.</p>
+          <strong>No custom presets yet</strong>
+          <p>Copy a verified preset and adjust its versions, or enter a stack from scratch. Saved presets appear on the New bench page.</p>
         </div>
       </div>
       {% endif %}
     </section>
   </div>
 
-  <form class="panel matrix-form-panel" id="preset-form" data-api-form="/api/presets" data-after-job="refresh" data-success="Matrix saved" data-success-detail="Available when you create a bench." autocomplete="off" novalidate>
+  <form class="panel matrix-form-panel" id="preset-form" data-api-form="/api/presets" data-after-job="refresh" data-success="Preset saved" data-success-detail="Available when you create a bench." autocomplete="off" novalidate>
     <div class="panel-head">
-      <div><span class="kicker">Custom</span><h2>Add a build matrix</h2></div>
+      <div><span class="kicker">Custom</span><h2>Add a preset</h2></div>
     </div>
-    <p class="subtle">Custom matrices sit beside the verified ones when you create a bench.</p>
+    <p class="subtle">Custom presets sit beside the verified ones when you create a bench.</p>
 
     <div class="seed-row">
-      <span class="matrix-label">Start from a verified matrix</span>
+      <span class="matrix-label">Start from a verified preset</span>
       <div class="seed-chips">
         {% for key, preset in verified_presets.items() %}
         <button class="seed-chip" type="button"
-                title="Copy the {{ preset.label }} pins"
-                aria-label="Copy pins from {{ preset.label }}"
+                title="Copy the {{ preset.label }} versions"
+                aria-label="Copy versions from {{ preset.label }}"
                 data-seed-preset="{{ preset.label }}"
                 data-frappe-ref="{{ preset.frappe_ref }}"
                 data-frappe-version="{{ preset.frappe_version }}"
@@ -132,7 +130,7 @@
                 data-apps="{{ preset.apps }}">{{ key }}</button>
         {% endfor %}
       </div>
-      <small>Copies the pins into the fields below. Name the matrix, change anything, then save.</small>
+      <small>Copies the versions into the fields below. Name the preset, change anything, then save.</small>
     </div>
 
     <div class="form-section">
@@ -155,7 +153,7 @@
     </div>
 
     <div class="form-section">
-      <span class="kicker">Runtime pins</span>
+      <span class="kicker">Toolchain versions</span>
       <div class="field-grid three">
         <label class="field"><span>Python <em>required</em></span><input type="text" name="python" placeholder="3.12.16" required></label>
         <label class="field"><span>Node <em>required</em></span><input type="text" name="node" placeholder="20.20.2" required></label>
@@ -169,16 +167,16 @@
       <label class="field">
         <span>Default apps <em>optional</em></span>
         <input type="text" name="apps" placeholder="erpnext:version-15 hrms">
-        <small>Space or comma separated, pinned with <code>app:ref</code>. Leave blank for Frappe only.</small>
+        <small>Space or comma separated, fixed to a branch or tag with <code>app:ref</code>. Leave blank for Frappe only.</small>
       </label>
       <label class="field">
         <span>Note <em>optional</em></span>
-        <textarea name="note" rows="2" maxlength="400" placeholder="What is this matrix for?"></textarea>
+        <textarea name="note" rows="2" maxlength="400" placeholder="What is this preset for?"></textarea>
       </label>
     </div>
 
     <div class="btn-row mt">
-      <button class="btn btn-primary btn-sm" type="submit">{{ icon('plus', 15) }} Save matrix</button>
+      <button class="btn btn-primary btn-sm" type="submit">{{ icon('plus', 15) }} Save preset</button>
       <button class="btn btn-ghost btn-sm" type="reset">Clear fields</button>
     </div>
   </form>

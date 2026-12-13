@@ -9,7 +9,7 @@
   <article class="summary-card">
     <span class="summary-icon accent">{{ icon('server') }}</span>
     <div><strong>{{ summary.benches }}</strong><span>Benches</span></div>
-    <small>Fully isolated stacks</small>
+    <small>Isolated Frappe installs</small>
   </article>
   <article class="summary-card">
     <span class="summary-icon sky">{{ icon('site') }}</span>
@@ -18,20 +18,20 @@
   </article>
   <article class="summary-card">
     <span class="summary-icon lime">{{ icon('activity') }}</span>
-    <div><strong>{{ summary.healthy }}<em>/{{ summary.benches }}</em></strong><span>DB + Redis healthy</span></div>
-    <small>MariaDB and both Redis units</small>
+    <div><strong>{{ summary.healthy }}<em>/{{ summary.benches }}</em></strong><span>Services healthy</span></div>
+    <small>MariaDB database and Redis cache</small>
   </article>
   <article class="summary-card">
     <span class="summary-icon violet">{{ icon('play') }}</span>
-    <div><strong>{{ summary.running }}</strong><span>App stacks running</span></div>
-    <small>Web, Socket.IO, worker, scheduler</small>
+    <div><strong>{{ summary.running }}</strong><span>Stacks running</span></div>
+    <small>Web, Socket.IO, worker and scheduler</small>
   </article>
 </section>
 
 <div class="section-head">
   <div>
     <h2>Your benches</h2>
-    <p>One isolated Python, Node, MariaDB, Redis pair and port range per bench.</p>
+    <p>Each bench is one isolated Frappe install. Open a bench to start it, open its site, or manage apps, backups and logs.</p>
   </div>
   <div class="legend">
     <span><i class="dot ok"></i> healthy</span>
@@ -90,6 +90,14 @@
       <span class="chip chip-link">{{ b.site_count }} site{{ '' if b.site_count == 1 else 's' }}</span>
     </div>
 
+    {% if not (running and st.web_open and healthy) %}
+    <small class="bench-next {{ 'bad' if not healthy else ('warn' if running else 'idle') }}">
+      {% if not healthy %}A database or cache service is down. Open the bench and restart the database + cache.
+      {% elif not running %}Stopped. Start the stack to bring the site back.
+      {% else %}Stack running, web port not answering. Check the Logs tab on the bench.{% endif %}
+    </small>
+    {% endif %}
+
     <div class="bench-card-foot">
       <a class="btn btn-ghost btn-sm" href="/benches/{{ b.key }}">Manage {{ icon('chevron-right', 14) }}</a>
       <div class="btn-row">
@@ -109,11 +117,37 @@
   {% endfor %}
 </section>
 {% else %}
-<section class="empty-state">
-  <span class="empty-icon">{{ icon('spark', 30) }}</span>
-  <h2>No benches yet</h2>
-  <p>Create your first isolated Frappe stack. The manager picks free ports, provisions MariaDB + Redis, initialises the framework and installs your apps.</p>
-  <a class="btn btn-primary" href="/benches/new">{{ icon('plus', 16) }} Create a bench</a>
+<section class="first-run">
+  <div class="first-run-head">
+    <span class="kicker">Start here</span>
+    <h2>Create your first bench</h2>
+    <p>A bench is one isolated Frappe install: its own database, cache, Python, Node and ports. Several benches can run side by side without affecting each other.</p>
+  </div>
+  <ol class="first-run-steps">
+    <li class="{{ 'done' if helper_ok else 'active' }}">
+      <span class="step-mark">{% if helper_ok %}{{ icon('check', 13) }}{% else %}1{% endif %}</span>
+      <div class="step-body">
+        <strong>Authorize the root helper</strong>
+        <small>{{ 'Done. The manager can create, start and stop services.' if helper_ok else 'One-time setup. Without it the manager stays read-only. Run the command below in a terminal, then re-check the banner.' }}</small>
+      </div>
+      {% if not helper_ok %}<button class="btn btn-ghost btn-sm" type="button" data-copy="./manager.sh --install-sudoers">{{ icon('copy', 14) }} Copy command</button>{% endif %}
+    </li>
+    <li class="{{ 'active' if helper_ok else '' }}">
+      <span class="step-mark">2</span>
+      <div class="step-body">
+        <strong>Create a bench</strong>
+        <small>Pick a preset and a name. The manager provisions the database, cache, runtimes, site and apps in the background. It usually takes 5–15 minutes.</small>
+      </div>
+      <a class="btn {{ 'btn-primary' if helper_ok else '' }} btn-sm" href="/benches/new">{{ icon('plus', 14) }} Create a bench</a>
+    </li>
+    <li>
+      <span class="step-mark">3</span>
+      <div class="step-body">
+        <strong>Open your site</strong>
+        <small>When the job finishes, the bench card shows an Open button. Sign in as Administrator; the password is on the bench page under Maintenance → Credentials.</small>
+      </div>
+    </li>
+  </ol>
 </section>
 {% endif %}
 
@@ -123,6 +157,7 @@
       <div><span class="kicker">Activity</span><h2>Recent jobs</h2></div>
       <a class="btn btn-ghost btn-sm" href="/jobs">All activity {{ icon('chevron-right', 14) }}</a>
     </div>
+    <p class="panel-note">Every action runs as a job. Open one to read its full log.</p>
     <div class="activity-list">
       {% for job in jobs %}
       <a class="activity-item" href="/jobs/{{ job.id }}">
@@ -142,6 +177,7 @@
     <div class="panel-head">
       <div><span class="kicker">Runtime</span><h2>Host snapshot</h2></div>
     </div>
+    <p class="panel-note">Where this install keeps its files. These paths are fixed at launch.</p>
     <div class="kv-list">
       <div><span>Install root</span><code>{{ settings.root }}</code></div>
       <div><span>Bench CLI</span><code>{{ settings.bench_cli }}</code></div>

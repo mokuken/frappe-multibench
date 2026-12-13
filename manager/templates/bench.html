@@ -8,6 +8,7 @@
 
 {% block content %}
 <div class="bench-page" data-bench-key="{{ b.key }}" data-bench-site="{{ b.site }}">
+  <p class="page-intro">This page controls one bench. Start the stack to bring its site online; use the tabs to manage sites, apps, backups, logs and maintenance.</p>
   <div class="bench-hero {{ 'is-running' if st.stack.running else '' }}">
     <div class="hero-main">
       <div class="hero-badges">
@@ -36,7 +37,7 @@
       {% else %}
       <button class="btn btn-primary" type="button" data-api="/api/benches/{{ b.key }}/stack/start" data-body='{}' data-reload="1">{{ icon('play', 16) }} Start stack</button>
       {% endif %}
-      <button class="btn btn-ghost" type="button" data-api="/api/benches/{{ b.key }}/services/restart" data-body='{}' data-reload="1">{{ icon('bolt', 16) }} Restart DB + Redis</button>
+      <button class="btn btn-ghost" type="button" data-api="/api/benches/{{ b.key }}/services/restart" data-body='{}' data-reload="1">{{ icon('bolt', 16) }} Restart database + cache</button>
     </div>
   </div>
 
@@ -66,16 +67,16 @@
     </div>
   </div>
 
-  <div class="tabs" role="tablist">
-    <button class="tab active" type="button" data-tab="overview">{{ icon('dashboard', 15) }} Overview</button>
-    <button class="tab" type="button" data-tab="sites">{{ icon('site', 15) }} Sites <span class="tab-count">{{ b.sites|length }}</span></button>
-    <button class="tab" type="button" data-tab="apps">{{ icon('app', 15) }} Apps <span class="tab-count">{{ b.apps|length }}</span></button>
-    <button class="tab" type="button" data-tab="backups">{{ icon('archive', 15) }} Backups <span class="tab-count">{{ backups|length }}</span></button>
-    <button class="tab" type="button" data-tab="logs">{{ icon('logs', 15) }} Logs</button>
-    <button class="tab" type="button" data-tab="maintenance">{{ icon('settings', 15) }} Maintenance</button>
+  <div class="tabs" role="tablist" aria-label="Bench sections">
+    <button class="tab active" type="button" role="tab" aria-selected="true" data-tab="overview">{{ icon('dashboard', 15) }} Overview</button>
+    <button class="tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-tab="sites">{{ icon('site', 15) }} Sites <span class="tab-count">{{ b.sites|length }}</span></button>
+    <button class="tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-tab="apps">{{ icon('app', 15) }} Apps <span class="tab-count">{{ b.apps|length }}</span></button>
+    <button class="tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-tab="backups">{{ icon('archive', 15) }} Backups <span class="tab-count">{{ backups|length }}</span></button>
+    <button class="tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-tab="logs">{{ icon('logs', 15) }} Logs</button>
+    <button class="tab" type="button" role="tab" aria-selected="false" tabindex="-1" data-tab="maintenance">{{ icon('settings', 15) }} Maintenance</button>
   </div>
 
-  <section class="tab-panel active" data-panel="overview">
+  <section class="tab-panel active" role="tabpanel" data-panel="overview">
     <div class="split-2">
       <div class="panel">
         <div class="panel-head"><div><span class="kicker">Runtime</span><h2>Stack facts</h2></div></div>
@@ -113,12 +114,13 @@
 
   </section>
 
-  <section class="tab-panel" data-panel="sites">
+  <section class="tab-panel" role="tabpanel" data-panel="sites">
     <div class="panel">
       <div class="panel-head">
         <div><span class="kicker">Sites</span><h2>Installed sites</h2></div>
         <span class="muted">{{ b.sites|length }} total</span>
       </div>
+      <p class="panel-note">A site is the address you open in a browser. Each one has its own database and files; the bench supplies the shared code and services. The default site opens from the bench card.</p>
       <div class="table-wrap">
         <table class="data-table">
           <thead><tr><th>Site</th><th>Database</th><th>Apps</th><th>Scheduler</th><th class="right">Actions</th></tr></thead>
@@ -134,10 +136,10 @@
               <td><span class="status-pill {{ 'status-fail' if site.paused else 'status-success' }}"><span class="dot"></span>{{ 'paused' if site.paused else 'enabled' }}</span></td>
               <td class="right">
                 <div class="btn-row end">
-                  <button class="btn btn-ghost btn-xs" type="button" data-ping-site="{{ site.name }}">Ping</button>
-                  <button class="btn btn-ghost btn-xs" type="button" data-backup-site="{{ site.name }}">{{ icon('archive', 13) }} Backup</button>
+                  <button class="btn btn-ghost btn-xs" type="button" data-ping-site="{{ site.name }}" title="Check that the site answers over HTTP">Ping</button>
+                  <button class="btn btn-ghost btn-xs" type="button" data-backup-site="{{ site.name }}" title="Back up this site's database and files">{{ icon('archive', 13) }} Backup</button>
                   {% if b.sites|length > 1 %}
-                  <button class="btn btn-danger-ghost btn-xs" type="button" data-drop-site="{{ site.name }}">Drop</button>
+                  <button class="btn btn-danger-ghost btn-xs" type="button" data-drop-site="{{ site.name }}" title="Delete this site and its database">Drop</button>
                   {% endif %}
                 </div>
               </td>
@@ -159,9 +161,10 @@
     </div>
   </section>
 
-  <section class="tab-panel" data-panel="apps">
+  <section class="tab-panel" role="tabpanel" data-panel="apps">
     <div class="panel">
       <div class="panel-head"><div><span class="kicker">Codebase</span><h2>Apps on this bench</h2></div><span class="muted">{{ b.apps|length }} installed</span></div>
+      <p class="panel-note">Apps are fetched once per bench and then attached to sites. Frappe is the framework and cannot be removed; uninstalling another app detaches it from every site.</p>
       <div class="app-grid">
         {% for app in b.apps %}
         <div class="app-card">
@@ -206,7 +209,8 @@
     </div>
   </section>
 
-  <section class="tab-panel" data-panel="backups">
+  <section class="tab-panel" role="tabpanel" data-panel="backups">
+    <p class="page-intro">A backup captures a site's database and, optionally, its files. Keep one before an upgrade, a migration or deleting a bench.</p>
     <div class="split-2">
       <div class="panel">
         <div class="panel-head"><div><span class="kicker">Create</span><h2>Backup database + files</h2></div></div>
@@ -280,7 +284,7 @@
     </div>
   </section>
 
-  <section class="tab-panel" data-panel="logs">
+  <section class="tab-panel" role="tabpanel" data-panel="logs">
     <div class="log-layout">
       <div class="panel log-list-panel">
         <div class="panel-head"><div><span class="kicker">Files</span><h2>Logs</h2></div></div>
@@ -305,7 +309,8 @@
     </div>
   </section>
 
-  <section class="tab-panel" data-panel="maintenance">
+  <section class="tab-panel" role="tabpanel" data-panel="maintenance">
+    <p class="page-intro">Routine operations for this bench. Every action runs as a background job; its progress appears in the drawer and stays under Activity.</p>
     <div class="action-grid">
       <article class="action-card">
         <span class="action-icon">{{ icon('rotate') }}</span>

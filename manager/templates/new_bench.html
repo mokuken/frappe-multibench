@@ -5,6 +5,7 @@
 {% block page_title %}New bench{% endblock %}
 
 {% block content %}
+<p class="page-intro">A preset is a tested combination of Frappe, Python, Node and MariaDB versions. Pick one, name the bench, then create it. Apps are optional and can be added later.</p>
 <form class="create-layout" id="new-bench-form" data-api-form="/api/benches" data-after-job="bench" novalidate>
   <div class="create-main">
     <section class="panel">
@@ -12,6 +13,7 @@
         <div><span class="kicker">Framework</span><h2>Choose a preset</h2></div>
         <span class="badge">pinned runtimes</span>
       </div>
+      <p class="panel-note">All presets are verified. Match the major version your apps need; <strong>v15</strong> is the safest default for new projects.</p>
       <div class="preset-grid" id="preset-grid">
         {% for key, preset in presets.items() %}
         <label class="preset-card">
@@ -39,24 +41,24 @@
       </div>
       <div class="field-grid two">
         <label class="field">
-          <span>Bench key <em>required</em></span>
+          <span>Bench name <em>required</em></span>
           <div class="input-prefix">
-            <input type="text" name="key" id="bench-key" placeholder="acme" pattern="[a-z][a-z0-9-]{1,30}" required autocomplete="off">
+            <input type="text" name="key" id="bench-key" placeholder="acme" pattern="[a-z][a-z0-9-]{1,30}" data-error="Use 2–31 lowercase letters, digits or dashes, starting with a letter." required autocomplete="off">
             <span class="suffix">-bench</span>
           </div>
-          <small>Lowercase letters, digits and dashes. Used for directories, services and secrets.</small>
+          <small>Lowercase letters, digits and dashes. Becomes the folder and service names.</small>
         </label>
         <label class="field">
           <span>Default site <em>required</em></span>
-          <input type="text" name="site" id="bench-site" placeholder="acme.localhost" pattern="[a-z0-9][a-z0-9.-]{0,80}" required autocomplete="off">
-          <small>Usually <code>&lt;key&gt;.localhost</code>. You can add more sites later.</small>
+          <input type="text" name="site" id="bench-site" placeholder="acme.localhost" pattern="[a-z0-9][a-z0-9.-]{0,80}" data-error="Use lowercase letters, digits, dots or dashes, for example acme.localhost." required autocomplete="off">
+          <small>Usually <code>&lt;name&gt;.localhost</code>. You can add more sites later.</small>
         </label>
       </div>
       <div class="field-grid two">
         <label class="field">
           <span>Frappe branch or tag</span>
           <input type="text" name="frappe_ref" id="frappe-ref" autocomplete="off">
-          <small>Preset pin. Change only when you know the target tag.</small>
+          <small>Filled from the preset. Change only if you need a specific branch or tag.</small>
         </label>
         <label class="field">
           <span>Administrator password</span>
@@ -74,6 +76,7 @@
         <div><span class="kicker">Apps</span><h2>Apps to install</h2></div>
         <span class="muted">Optional</span>
       </div>
+      <p class="panel-note">Preset apps are checked by default. Uncheck one to skip it, or add any other Frappe app by name or Git URL.</p>
       <div class="app-picker" id="preset-apps"></div>
       <div class="app-adder">
         <div class="app-adder-grid">
@@ -101,6 +104,7 @@
         <div><span class="kicker">Advanced</span><h2>Runtimes and ports</h2></div>
         <button class="btn btn-ghost btn-sm" type="button" data-toggle-advanced>Show advanced</button>
       </div>
+      <p class="panel-note">Leave these at the preset values unless you are deliberately testing another version. Ports are allocated automatically.</p>
       <div class="advanced" id="advanced" hidden>
         <div class="field-grid three">
           <label class="field"><span>Python</span><input type="text" name="python" id="python-version" autocomplete="off"></label>
@@ -126,9 +130,15 @@
       </div>
     </section>
 
+    {% if not helper_ok %}
+    <div class="callout callout-warn">
+      {{ icon('warning', 16) }}
+      <div>Creating a bench needs the root helper. Run <code>./manager.sh --install-sudoers</code> once in a terminal, then reload this page.</div>
+    </div>
+    {% endif %}
     <div class="create-submit">
-      <button class="btn btn-primary btn-lg" type="submit" id="create-submit">{{ icon('spark', 18) }} Create bench</button>
-      <span class="muted">This usually takes 5–15 minutes and writes several GB of build output.</span>
+      <button class="btn btn-primary btn-lg" type="submit" id="create-submit" {% if not helper_ok %}disabled title="Authorize the root helper first"{% endif %}>{{ icon('spark', 18) }} Create bench</button>
+      <span class="muted">Takes 5–15 minutes. You can leave this page; the job keeps running under Activity.</span>
     </div>
   </div>
 
@@ -145,18 +155,14 @@
       </div>
       <div class="preview-apps" id="preview-apps"></div>
       <div class="divider"></div>
-      <ol class="step-list">
+      <span class="kicker">After you create it</span>
+      <ol class="step-list mt">
         <li><span>1</span><div><strong>Isolated services</strong><small>MariaDB datadir + two Redis instances with dedicated ports.</small></div></li>
         <li><span>2</span><div><strong>bench init</strong><small>Framework pinned to your selected tag, own venv and Node runtime.</small></div></li>
         <li><span>3</span><div><strong>Site + apps</strong><small>Creates the site, fetches apps and runs install-app + migrate.</small></div></li>
         <li><span>4</span><div><strong>Verification</strong><small>Waits for the database and prints the ready URL and credentials.</small></div></li>
       </ol>
-      {% if not helper_ok %}
-      <div class="callout callout-warn">
-        {{ icon('warning', 16) }}
-        <div>Creating a bench needs the root helper for systemd. Install it once with <code>./manager.sh --install-sudoers</code>.</div>
-      </div>
-      {% endif %}
+      <p class="side-note">The job continues if you close this page. Its log stays under Activity.</p>
     </section>
   </aside>
 </form>

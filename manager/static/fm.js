@@ -220,12 +220,31 @@
   }
 
   // ------------------------------------------------------------------ tabs
+  const tabs = $$(".tab");
   function activateTab(name) {
-    $$(".tab").forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === name));
+    tabs.forEach((tab) => {
+      const selected = tab.dataset.tab === name;
+      tab.classList.toggle("active", selected);
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+    });
     $$(".tab-panel").forEach((panel) => panel.classList.toggle("active", panel.dataset.panel === name));
     if (history.replaceState) history.replaceState(null, "", `#${name}`);
   }
-  $$(".tab").forEach((tab) => tab.addEventListener("click", () => activateTab(tab.dataset.tab)));
+  tabs.forEach((tab) => tab.addEventListener("click", () => activateTab(tab.dataset.tab)));
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("keydown", (event) => {
+      let next = null;
+      if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
+      else if (event.key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
+      else if (event.key === "Home") next = tabs[0];
+      else if (event.key === "End") next = tabs[tabs.length - 1];
+      if (!next) return;
+      event.preventDefault();
+      activateTab(next.dataset.tab);
+      next.focus();
+    });
+  });
   if (location.hash) {
     const name = location.hash.slice(1);
     if ($(`.tab[data-tab="${CSS.escape(name)}"]`)) activateTab(name);
@@ -331,6 +350,14 @@
   async function submitForm(form) {
     const url = form.dataset.apiForm;
     if (!url) return;
+    // Forms carry plain-language messages beside the fields they describe; show
+    // the first broken rule as a toast and put the cursor back in that field.
+    const invalid = $$("input[data-error]", form).find((input) => !input.checkValidity());
+    if (invalid) {
+      toast("Check this field", invalid.dataset.error, "err");
+      invalid.focus();
+      return;
+    }
     const body = formToObject(form);
     if (form.id === "new-bench-form") {
       body.apps = collectApps();

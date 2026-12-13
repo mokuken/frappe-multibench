@@ -5,6 +5,7 @@
 {% block page_title %}Health{% endblock %}
 
 {% block content %}
+<p class="page-intro">This page tests the host and every bench. Start here when something is not working, or before creating a bench on a new machine.</p>
 <section class="summary-grid">
   <article class="summary-card">
     <span class="summary-icon accent">{{ icon('server') }}</span>
@@ -13,13 +14,13 @@
   </article>
   <article class="summary-card">
     <span class="summary-icon">{{ icon('database') }}</span>
-    <div><strong>{{ summary.healthy }}<em>/{{ summary.benches }}</em></strong><span>DB + Redis healthy</span></div>
-    <small>MariaDB and both Redis units</small>
+    <div><strong>{{ summary.healthy }}<em>/{{ summary.benches }}</em></strong><span>Services healthy</span></div>
+    <small>MariaDB database and both Redis units</small>
   </article>
   <article class="summary-card">
     <span class="summary-icon">{{ icon('play') }}</span>
-    <div><strong>{{ summary.running }}<em>/{{ summary.benches }}</em></strong><span>App stacks running</span></div>
-    <small>Web, Socket.IO, worker, scheduler</small>
+    <div><strong>{{ summary.running }}<em>/{{ summary.benches }}</em></strong><span>Stacks running</span></div>
+    <small>Web, Socket.IO, worker and scheduler</small>
   </article>
   <article class="summary-card">
     <span class="summary-icon">{{ icon('external') }}</span>
@@ -47,6 +48,7 @@
       <div><span class="kicker">Checks</span><h2>Manager dependencies</h2></div>
       <span class="muted">{{ checks_passed }} pass{% if checks_warn %} · {{ checks_warn }} warn{% endif %}{% if checks_bad %} · {{ checks_bad }} fail{% endif %}{% if checks_idle %} · {{ checks_idle }} idle{% endif %}</span>
     </div>
+    <p class="panel-note">Pass means the manager can use the dependency. Warn means it works with a limitation; fail means provisioning or system control will not work until it is fixed.</p>
     <div class="health-checks">
       {% for check in checks %}
       <div class="health-check {{ check.state }}">
