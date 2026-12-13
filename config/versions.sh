@@ -11,6 +11,13 @@ NODE_VERSIONS=(16.20.2 18.20.8 20.20.2 24.24.0)
 MARIADB_VERSIONS=(10.6.28 11.8.10)
 MARIADB_ARCHIVE_URL="https://archive.mariadb.org"
 
+# Largest single statement a dump may contain. Real-world Frappe backups can
+# have a single INSERT of ~179MB (tabEmail Queue), well above MariaDB's 16M
+# default. Raise both the server and the clients used by `bench restore`.
+# Values: human-readable for my.cnf / bytes for SET GLOBAL.
+MARIADB_MAX_ALLOWED_PACKET="512M"
+MARIADB_MAX_ALLOWED_PACKET_BYTES="536870912"
+
 # Frappe bench CLI (installed with `uv tool` on its own Python).
 BENCH_CLI_VERSION="5.31.1"
 BENCH_CLI_PYTHON="3.12"

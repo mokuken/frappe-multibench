@@ -51,7 +51,7 @@ the owning user. Every stage checks for existing work and skips it.
 00-system       apt deps, wkhtmltopdf, mask distro redis, create tree
 01-runtimes     uv + CPythons, nvm + Nodes + yarn, bench CLI, PyPDF2 wheel
 02-secrets      .secrets.env (DB root + site admin passwords, mode 600)
-03-mariadb      tarballs + sha256, per-bench my.cnf, datadirs, mysql aliases
+03-mariadb      tarballs + sha256, per-bench my.cnf (512M packets), ~/.my.cnf, datadirs, mysql aliases
 04-redis        eight configs
 05-units        install/enable/start 4 MariaDB + 8 Redis systemd units
 06-db-passwords set root passwords, verify TCP + collation

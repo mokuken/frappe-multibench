@@ -38,10 +38,10 @@ Bench CLI `frappe-bench 5.31.1` is installed with `uv tool` on Python 3.12.
 `uv~=0.13.5`).
 
 All four databases: `character_set_server=utf8mb4`,
-`collation_server=utf8mb4_unicode_ci`, `log_bin=0`, bind `127.0.0.1`,
-per-bench socket/pid/log/tmp. `skip-name-resolve` is **disabled** (bench creates
-site users as `user@localhost`; TCP connections from 127.0.0.1 resolve
-correctly).
+`collation_server=utf8mb4_unicode_ci`, `log_bin=0`, `max_allowed_packet=512M`,
+bind `127.0.0.1`, per-bench socket/pid/log/tmp. `skip-name-resolve` is
+**disabled** (bench creates site users as `user@localhost`; TCP connections from
+127.0.0.1 resolve correctly).
 
 ## Known incompatibilities and fixes
 
@@ -163,6 +163,38 @@ The official tarballs ship `mariadb`, `mariadb-dump`, `mariadb-admin`, ... but
 The installer initializes datadirs as the owning user (`stages/03-mariadb.sh`)
 and installs/starts the units separately as root (`stages/05-units.sh`).
 
+### 11. Real backups exceed MariaDB's default packet size (all benches)
+
+`bench restore` pipes the decompressed dump into `mysql` with
+`os.system`, and that client does **not** read the per-bench `my.cnf` (Frappe
+never passes `--defaults-file`). A real-world Frappe 14 dump had a single
+`INSERT` into `tabEmail Queue` of ~179MB; with MariaDB's 16M default (and the
+installer's former 64M cap) the import died with:
+
+```
+Got a packet bigger than 'max_allowed_packet' bytes
+```
+
+Frappe does not surface the SQL error; it only reports
+`Table 'tabDefaultValue' missing in the restored site` and leaves the
+decompressed `.sql` behind.
+
+Fix, applied by the installer for every bench:
+
+- `max-allowed-packet=512M` in both `[mysqld]` and `[client]` of each
+  `services/mariadb/<key>/conf/my.cnf` (`stages/03-mariadb.sh`).
+- A managed `[client]` block with `max-allowed-packet=512M` in the owning
+  user's `~/.my.cnf`, which is what the `mysql` client spawned by
+  `bench restore` actually reads (`stages/03-mariadb.sh`).
+- `SET GLOBAL max_allowed_packet=536870912` at provisioning time so an
+  already-running server is fixed without a restart
+  (`stages/06-db-passwords.sh`).
+- `16-verify` now asserts `@@global.max_allowed_packet >= 536870912`.
+
+The value is pinned once in `config/versions.sh`
+(`MARIADB_MAX_ALLOWED_PACKET` / `_BYTES`). Retrofit an existing install with
+`./setup.sh --only 03-mariadb,06-db-passwords`.
+
 ## What was actually run to prove compatibility
 
 See [VERIFICATION.md](VERIFICATION.md) for the recorded output:
@@ -175,4 +207,4 @@ See [VERIFICATION.md](VERIFICATION.md) for the recorded output:
   listening, 1 worker + 1 scheduler process.
 - `wsl.exe --terminate Ubuntu-26.04` then cold boot: all 12 systemd units return
   and all four databases answer TCP queries within seconds.
-- `setup.sh --only 16-verify` after the repo was assembled: 66/66 checks passed.
+- `setup.sh --only 16-verify` after the repo was assembled: 70/70 checks passed.

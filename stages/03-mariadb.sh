@@ -21,6 +21,35 @@ link_clients() {
   done
 }
 
+# `bench restore` pipes the dump into `mysql` without --defaults-file, so the
+# per-bench my.cnf is not read. Add a managed [client] block to the owning
+# user's ~/.my.cnf so the client cap matches the server; otherwise a single
+# large INSERT aborts with "Got a packet bigger than 'max_allowed_packet'".
+ensure_client_packet_size() {
+  local cnf="$SETUP_HOME/.my.cnf"
+  local begin="# >>> frappe-multibench mysql client >>>"
+  local line="max-allowed-packet=$MARIADB_MAX_ALLOWED_PACKET"
+
+  touch "$cnf"
+  if grep -qF "$begin" "$cnf"; then
+    if grep -qF "$line" "$cnf"; then
+      ok "~/.my.cnf client packet size: $MARIADB_MAX_ALLOWED_PACKET"
+    else
+      warn "~/.my.cnf managed block does not set $line; edit it manually"
+    fi
+  elif grep -qF "$line" "$cnf"; then
+    ok "~/.my.cnf already sets $line"
+  elif grep -qiE '^[[:space:]]*max[-_]allowed[-_]packet[[:space:]]*=' "$cnf"; then
+    warn "~/.my.cnf already sets max-allowed-packet; leaving it unchanged (ensure it is >= $MARIADB_MAX_ALLOWED_PACKET for large dumps)"
+  else
+    printf '\n%s\n[client]\n%s\n# <<< frappe-multibench mysql client <<<\n' \
+      "$begin" "$line" >> "$cnf"
+    ok "set client max-allowed-packet=$MARIADB_MAX_ALLOWED_PACKET in ~/.my.cnf"
+  fi
+
+  if is_root; then chown "$SETUP_USER:$SETUP_GROUP" "$cnf"; fi
+}
+
 fetch_mariadb() {
   local ver="$1" dir="$FRAPPE_ROOT/runtimes/mariadb/$ver" url filename
   if [ -x "$dir/bin/mariadbd" ]; then
@@ -67,7 +96,7 @@ user=$SETUP_USER
 skip-log-bin
 performance-schema=OFF
 max-connections=100
-max-allowed-packet=64M
+max-allowed-packet=$MARIADB_MAX_ALLOWED_PACKET
 character-set-server=utf8mb4
 collation-server=utf8mb4_unicode_ci
 innodb-buffer-pool-size=192M
@@ -79,6 +108,7 @@ aria-pagecache-buffer-size=48M
 port=$B_DBPORT
 socket=$base/run/mysqld.sock
 default-character-set=utf8mb4
+max-allowed-packet=$MARIADB_MAX_ALLOWED_PACKET
 EOF
   if [ ! -d "$base/data/mysql" ]; then
     log "initializing MariaDB datadir for $k ($B_DBVER :$B_DBPORT)"
@@ -90,5 +120,7 @@ EOF
     ok "$k datadir present"
   fi
 done
+
+ensure_client_packet_size
 
 ok "MariaDB instances prepared"

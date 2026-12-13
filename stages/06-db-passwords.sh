@@ -5,6 +5,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 . "$SELF_DIR/../lib/common.sh"
 # shellcheck disable=SC1091
+. "$REPO_ROOT/config/versions.sh"
+# shellcheck disable=SC1091
 . "$REPO_ROOT/config/benches.sh"
 
 SEC="$FRAPPE_ROOT/.secrets.env"
@@ -32,12 +34,13 @@ ALTER USER 'root'@'localhost' IDENTIFIED BY '$pw';
 CREATE USER IF NOT EXISTS 'root'@'127.0.0.1' IDENTIFIED BY '$pw';
 ALTER USER 'root'@'127.0.0.1' IDENTIFIED BY '$pw';
 GRANT ALL PRIVILEGES ON *.* TO 'root'@'127.0.0.1' WITH GRANT OPTION;
+SET GLOBAL max_allowed_packet = $MARIADB_MAX_ALLOWED_PACKET_BYTES;
 FLUSH PRIVILEGES;
 SQL
 
   printf '    %-8s ' "$k"
   "$client" -h 127.0.0.1 -P "${BENCH_DBPORT[$k]}" -u root -p"$pw" --connect-timeout=5 -N \
-    -e "select concat(version(),' | ',@@collation_server,' | log_bin=',@@log_bin);" 2>/dev/null \
+    -e "select concat(version(),' | ',@@collation_server,' | log_bin=',@@log_bin,' | max_allowed_packet=',@@global.max_allowed_packet);" 2>/dev/null \
     || die "TCP login failed for $k"
 done
 

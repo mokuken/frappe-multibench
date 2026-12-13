@@ -135,6 +135,22 @@ bench --site aos.localhost restore /path/to/db.sql.gz \
   --with-public-files ... --with-private-files ...
 ```
 
+The installer raises `max_allowed_packet` to **512M** on each MariaDB server
+*and* on the `mysql` client it shells out to, because real dumps can contain a
+single ~179MB `INSERT` (e.g. `tabEmail Queue`). The server value lives in
+`services/mariadb/<key>/conf/my.cnf`; the client value is a managed
+`[client]` block in `~/.my.cnf`, added by stage 03. To retrofit an existing
+install (or after changing `MARIADB_MAX_ALLOWED_PACKET` in
+`config/versions.sh`):
+
+```bash
+./setup.sh --only 03-mariadb,06-db-passwords
+```
+
+If a restore does fail with `Got a packet bigger than 'max_allowed_packet' bytes`,
+Frappe reports it as a missing `tabDefaultValue` and leaves the decompressed
+`.sql` next to the backup; delete that file after fixing the cap.
+
 ## Pinned versions — do not run `bench update`
 
 The tags are intentionally frozen. `bench update` would move the framework,
@@ -184,7 +200,7 @@ bash stages/11-hrms-fix.sh cri
 ./setup.sh --tests                # 17 + 18
 ```
 
-The reference install passed 66/66 assertions plus all three smoke tests. See
+The reference install passed 70/70 assertions plus all three smoke tests. See
 [VERIFICATION.md](VERIFICATION.md).
 
 ## Troubleshooting
@@ -195,6 +211,7 @@ The reference install passed 66/66 assertions plus all three smoke tests. See
 | `ModuleNotFoundError: No module named 'pkg_resources'` | setuptools pin lost — `./setup.sh --only 12-repin` |
 | `numpy.dtype size changed` in llib | numpy pin lost — `./setup.sh --only 12-repin` |
 | `ERROR 1045 Access denied` on `new-site` | wrong root password or MariaDB client not on PATH — `use_bench <key>` and check `.secrets.env` |
+| Restore fails with `Got a packet bigger than 'max_allowed_packet' bytes` | dump has a single 100MB+ `INSERT`; run `./setup.sh --only 03-mariadb,06-db-passwords` to raise server + client caps to 512M |
 | `Can't connect to MySQL server on 127.0.0.1:33xx` | that bench's DB unit is down: `systemctl status frappe-mariadb-<key>` |
 | `Address already in use` on 8013–8016 | another `bench serve`/`bench start` is running — check `ss -ltnp`, then stop it |
 | v15 site says app installed but has no doctypes | stale `app_modules` cache — `bench --site <site> clear-cache`, then reinstall the app |

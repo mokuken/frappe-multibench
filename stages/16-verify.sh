@@ -6,6 +6,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 . "$SELF_DIR/../lib/common.sh"
 # shellcheck disable=SC1091
+. "$REPO_ROOT/config/versions.sh"
+# shellcheck disable=SC1091
 . "$REPO_ROOT/config/benches.sh"
 
 SEC="$FRAPPE_ROOT/.secrets.env"
@@ -64,6 +66,15 @@ for k in $(bench_list); do
   dbver="${dbinfo%%|*}"; dbcoll="${dbinfo##*|}"
   if [[ "$dbver" == "$B_DBVER"* ]]; then pass "$k mariadb: $dbver"; else fail "$k mariadb: expected $B_DBVER.*, got '$dbver'"; fi
   check_eq "$k collation" "utf8mb4_unicode_ci" "$dbcoll"
+
+  packet="$("$FRAPPE_ROOT/runtimes/mariadb/$B_DBVER/bin/mariadb" \
+    -h 127.0.0.1 -P "$B_DBPORT" -u root -p"$pw" --connect-timeout=5 -N -B \
+    -e "select @@global.max_allowed_packet;" 2>/dev/null)"
+  if [ "${packet:-0}" -ge "$MARIADB_MAX_ALLOWED_PACKET_BYTES" ]; then
+    pass "$k max_allowed_packet: $packet"
+  else
+    fail "$k max_allowed_packet: expected >= $MARIADB_MAX_ALLOWED_PACKET_BYTES, got '${packet:-?}'"
+  fi
 
   # --- site -------------------------------------------------------------
   ping="$(bench --site "$B_SITE" execute frappe.ping 2>/dev/null | tail -1 | tr -d '"')"

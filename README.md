@@ -118,7 +118,7 @@ The stages are idempotent; re-running skips work that is already done.
 | `00-system` | root | APT build/runtime packages, wkhtmltopdf, mask distro `redis-server`, create `~/frappe` tree |
 | `01-runtimes` | user | `uv` + CPython 3.10/3.11/3.12/3.14, `nvm` + Node 16/18/20/24 + yarn, bench CLI, vendored PyPDF2 wheel |
 | `02-secrets` | user | generate `.secrets.env` (DB root + site admin passwords, mode 600) |
-| `03-mariadb` | user | download/verify MariaDB 10.6.28 + 11.8.10 tarballs, per-bench `my.cnf`, datadirs, MySQL client aliases |
+| `03-mariadb` | user | download/verify MariaDB 10.6.28 + 11.8.10 tarballs, per-bench `my.cnf` (512M `max-allowed-packet` server + client), `~/.my.cnf` client cap, datadirs, MySQL client aliases |
 | `04-redis` | user | eight isolated Redis configs (cache = LRU, queue = durable AOF) |
 | `05-units` | root | install + enable + start 12 systemd units |
 | `06-db-passwords` | user | set root passwords, verify TCP login and collation |
@@ -205,7 +205,7 @@ match: exact Python/Node versions, Frappe + app versions, MariaDB version and
 `utf8mb4_unicode_ci`, site ping `pong`, installed apps, scheduler enabled,
 isolated ports, 12 active units and Redis `PONG`.
 
-The reference run on Ubuntu 26.04.1 passed **66/66** checks, `17-http-test`,
+The reference run on Ubuntu 26.04.1 passed **70/70** checks, `17-http-test`,
 `18-start-test` and `19-reboot-check` on all four benches. Recorded output and
 the cold-boot proof are in [docs/VERIFICATION.md](docs/VERIFICATION.md).
 
@@ -239,6 +239,7 @@ move it, run the tests, then re-apply the compatibility pins documented in
 |---|---|
 | `systemd is not PID 1` in preflight | enable systemd in `/etc/wsl.conf`, `wsl --shutdown`, retry |
 | `ERROR 1045 Access denied` on new-site | MariaDB client not on PATH or wrong secret — `use_bench <key>`, check `.secrets.env` |
+| Restore fails with `Got a packet bigger than 'max_allowed_packet' bytes` | the dump has a single 100MB+ `INSERT`; re-run `./setup.sh --only 03-mariadb,06-db-passwords` to raise the server + client caps to 512M |
 | `pkg_resources` / `numpy.dtype` errors | `./setup.sh --only 12-repin` |
 | v15 site lists an app but has no doctypes | `bench --site cri.localhost clear-cache`, reinstall |
 | HRMS build fails (`ESM only`, `indexHtmlPath`, missing `./src/...`) | `bash stages/11-hrms-fix.sh cri`, then `bench build --app hrms` |

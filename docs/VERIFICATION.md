@@ -172,10 +172,10 @@ Windows PATH leakage.
 
 - `./setup.sh --check` prints the 16-stage plan with distro, arch, user, root,
   disk and network preflight — no changes.
-- `./setup.sh --only 16-verify` → **all 66 checks passed** on the reference
-  install (exact Node/Python/Frappe/app versions, MariaDB version + collation,
-  site ping, installed apps, scheduler state, per-bench ports, 12 units,
-  8 Redis PONGs).
+- `./setup.sh --only 16-verify` → **all 70 checks passed** on the reference
+  install (exact Node/Python/Frappe/app versions, MariaDB version + collation +
+  512M `max_allowed_packet`, site ping, installed apps, scheduler state,
+  per-bench ports, 12 units, 8 Redis PONGs).
 - `./setup.sh --only 17-http-test` → login 200 / ping `{"message":"pong"}` /
   root 200 on all four benches.
 - `./setup.sh --only 18-start-test` → login 200, ping pong, Socket.IO
