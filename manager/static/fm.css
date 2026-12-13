@@ -1380,9 +1380,15 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
   border: 1px solid var(--term-border); border-radius: var(--radius-sm);
   font-family: var(--mono); font-size: 10.5px; line-height: 1.65;
   color: var(--term-fg);
-  white-space: pre-wrap; word-break: break-word;
+  /* log lines stay intact and scroll sideways instead of wrapping */
+  white-space: pre; word-break: normal; overflow-wrap: normal;
   overflow: auto;
   scrollbar-color: var(--term-scroll) transparent;
+}
+.log-view::-webkit-scrollbar, .job-log::-webkit-scrollbar { width: 10px; height: 10px; }
+.log-view::-webkit-scrollbar-track, .job-log::-webkit-scrollbar-track { background: transparent; }
+.log-view::-webkit-scrollbar-thumb, .job-log::-webkit-scrollbar-thumb {
+  background: var(--term-scroll); border-radius: 6px;
 }
 .log-view { min-height: 420px; max-height: 560px; }
 .log-view.tall { min-height: 520px; max-height: none; }
