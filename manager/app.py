@@ -112,7 +112,7 @@ def _dashboard_context(request: Request) -> dict[str, Any]:
             "healthy": healthy,
             "apps": len(sorted({app for b in benches for app in b["apps"]})),
         },
-        "jobs": jobs.list(8),
+        "jobs": jobs.list(4),
         "helper_ok": helper_ok,
         "helper_detail": helper_detail,
     }

@@ -611,24 +611,12 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
   overflow: hidden; text-overflow: ellipsis;
 }
 .bench-apps { display: flex; flex-wrap: wrap; gap: 4px; min-height: 20px; }
-/* Tells the operator what to do about a bench that is not fully healthy. */
-.bench-next {
-  display: block;
-  padding: 5px 8px;
-  border-left: 2px solid var(--border-strong);
-  background: var(--sunken);
-  color: var(--muted);
-  font-size: 10.5px; line-height: 1.45;
-}
-.bench-next.bad { border-left-color: var(--bad); background: var(--bad-tint); color: var(--bad); }
-.bench-next.warn { border-left-color: var(--warn); background: var(--warn-tint); color: var(--warn); }
-.bench-next.idle { border-left-color: var(--faint); color: var(--muted); }
 /* Author display wins over the browser's [hidden] rule, so live toggles need
    an explicit reset for elements that set display themselves. */
-.btn[hidden], .bench-next[hidden] { display: none; }
+.btn[hidden] { display: none; }
 /* Grid rows stretch every card to the tallest one. Pinning the footer to the
-   bottom keeps Manage / Start / Open on one line whether or not the card
-   carries a next-step note, with no dead space below the buttons. */
+   bottom keeps Manage / Start / Open on one line with no dead space below the
+   buttons. */
 .bench-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: auto; }
 
 .empty-state {

@@ -1183,7 +1183,6 @@
     const stack = st.stack || {};
     const running = Boolean(stack.running);
     const web = Boolean(st.web_open);
-    const healthy = Boolean(st.services_ok);
 
     // Dashboard tiles
     const card = $(`[data-live-bench="${CSS.escape(bench.key)}"]`);
@@ -1207,23 +1206,6 @@
       const siteDown = $("[data-site-down]", card);
       if (openLink) openLink.hidden = !web;
       if (siteDown) siteDown.hidden = web;
-      const next = $("[data-bench-next]", card);
-      if (next) {
-        let kind = "idle";
-        let text = "";
-        if (!healthy) {
-          kind = "bad";
-          text = "A database or cache service is down. Open the bench and restart the database + cache.";
-        } else if (!running) {
-          text = "Stopped. Start the stack to bring the site back.";
-        } else if (!web) {
-          kind = "warn";
-          text = "Stack running, web port not answering. Check the Logs tab on the bench.";
-        }
-        next.className = `bench-next ${kind}`;
-        next.textContent = text;
-        next.hidden = !text;
-      }
     }
 
     // Single-bench page hero and probes

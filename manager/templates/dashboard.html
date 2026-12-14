@@ -45,7 +45,6 @@
   {% for b in benches %}
   {% set st = b.status %}
   {% set running = st.stack.running %}
-  {% set healthy = st.services_ok %}
   <article class="bench-card {{ 'is-running' if running else '' }}" data-live-bench="{{ b.key }}">
     <div class="bench-card-top">
       <div class="bench-identity">
@@ -89,12 +88,6 @@
       {% if not b.apps %}<span class="chip chip-muted">frappe</span>{% endif %}
       <span class="chip chip-link">{{ b.site_count }} site{{ '' if b.site_count == 1 else 's' }}</span>
     </div>
-
-    <small class="bench-next {{ 'bad' if not healthy else ('warn' if running else 'idle') }}" data-bench-next {% if running and st.web_open and healthy %}hidden{% endif %}>
-      {% if not healthy %}A database or cache service is down. Open the bench and restart the database + cache.
-      {% elif not running %}Stopped. Start the stack to bring the site back.
-      {% elif not st.web_open %}Stack running, web port not answering. Check the Logs tab on the bench.{% endif %}
-    </small>
 
     <div class="bench-card-foot">
       <a class="btn btn-ghost btn-sm" href="/benches/{{ b.key }}">Manage {{ icon('chevron-right', 14) }}</a>
