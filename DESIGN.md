@@ -29,7 +29,7 @@
 - Display: Archivo (variable, wght 400 to 800, wdth 75 to 125) | source: Google Fonts | license: OFL
 - Body: Archivo, same file | source: Google Fonts | license: OFL
 - Mono: IBM Plex Mono, 400 and 500 | source: Google Fonts | license: OFL
-- Files: `manager/static/fonts/archivo-400800-latin.woff2` (90 KB), `ibm-plex-mono-400-latin.woff2` (15 KB), `ibm-plex-mono-500-latin.woff2` (15 KB). Latin subset only, `font-display: swap`, preloaded in `base.html`.
+- Files: `manager/static/fonts/archivo-400800-latin.woff2` (90 KB), `ibm-plex-mono-400-latin.woff2` (15 KB), `ibm-plex-mono-500-latin.woff2` (15 KB). Latin subset only, preloaded in `base.html`, served immutable. `font-display: optional` so a slow face never swaps in after first paint; metric-matched local fallbacks (`size-adjust`, ascent/descent overrides) keep the first paint the same size as the webfont.
 - Scale: 1.2 minor third variant, base 13px (operational density, not reading density)
 
   | step | size | line-height | use |
@@ -167,9 +167,9 @@
 
 ```css
 :root {
-  --font-display: "Archivo", "Helvetica Neue", Arial, sans-serif;
-  --font-body: "Archivo", "Helvetica Neue", Arial, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
+  --font-display: "Archivo", "Archivo Fallback", "Helvetica Neue", Arial, sans-serif;
+  --font-body: "Archivo", "Archivo Fallback", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", "IBM Plex Mono Fallback", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
 
   --paper: oklch(0.974 0.004 85);
   --surface: oklch(0.994 0.002 85);
@@ -334,3 +334,4 @@
 - 2026-12-14: Section rule weight. The section separator above "Your benches", "Host checks" and "Bench health" was a 2px ink bar that read heavier than the rest of the record. It is now a 1px `border-strong` hairline, matching the panel and table rules while still marking a new section.
 - 2026-12-14: Preset register simplification. Removed the per-row "New bench" button and the trailing action column it left on verified presets. The band now ends at default apps; custom rows keep only their delete icon. Preset choice is made on New bench, as the page intro already said. User-facing "pin" language became "preset" and "version".
 - 2026-12-14: Live stack state. Start, stop and restart now repaint the affected card or bench hero immediately from the API response, then a 2.5-second status poll keeps the pill, service lamps, Open / Site down control, next-step note, summary counts and bench-page probes in sync as ports open and close. Previously only the dashboard pill polled (every 8s), so a running stack could keep showing "Site down" until a manual reload. The stack process probe now also reaps exited children and treats zombies as dead; `killpg(pid, 0)` succeeds for a zombie, which made every stop wait the full 12-second timeout and report the stack as running in the meantime.
+- 2026-12-14: Type stability on reload. Fonts were the only static assets without a versioned URL, so each navigation revalidated them while the CSS and JS came straight from cache. With `font-display: swap` a late font painted Arial / Consolas first and then grew into Archivo / IBM Plex Mono. All three faces are now preloaded (including the 500 mono weight), served immutable, and use `font-display: optional` so a face can never swap in after first paint. Metric-matched local fallback faces (size-adjust, ascent / descent / line-gap overrides) keep the fallback and webfont the same size, so neither first load nor reload changes type size.

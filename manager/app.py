@@ -396,6 +396,12 @@ async def security_middleware(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     if path.startswith("/api/"):
         response.headers.setdefault("Cache-Control", "no-store")
+    elif path.startswith("/static/fonts/"):
+        # Bundled fonts never change in place, so keep them out of the
+        # revalidation path. With font-display: optional a revalidated font is
+        # often too late for first paint, which is what made type resize on
+        # every reload. Rename a font file if its contents ever change.
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     elif path.startswith("/static/"):
         # Versioned URLs are immutable; anything else must revalidate so a new
         # deploy is never served a stale stylesheet or script.
