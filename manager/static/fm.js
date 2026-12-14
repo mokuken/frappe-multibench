@@ -361,7 +361,15 @@
           setTimeout(() => location.reload(), 600);
         } else toast("Done", url, "ok");
       } catch (err) {
-        toast("Request failed", err.message, "err");
+        if (err.status === 404 && url.startsWith("/api/update")) {
+          toast(
+            "Restart needed",
+            "This manager process is running older code and has no update API yet. Restart it, then try again.",
+            "err"
+          );
+        } else {
+          toast("Request failed", err.message, "err");
+        }
       } finally {
         btn.disabled = false;
       }

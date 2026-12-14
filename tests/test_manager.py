@@ -49,6 +49,18 @@ from manager.registry import BenchRecord, Registry, RegistryError, slugify_key
 from manager.runner import Redactor, SECRET_ARG_RE
 from manager.secrets import Secrets, SecretsError
 from manager.services import _pid_alive, build_env
+from manager.updates import (
+    _ancestry,
+    _compare,
+    apply_blocked,
+    check,
+    compare_state,
+    invalidate,
+    local_state,
+    parse_remote_slug,
+    probe,
+    version_tuple,
+)
 
 
 def make_settings(root: Path) -> Settings:
@@ -600,6 +612,269 @@ class SettingsTests(unittest.TestCase):
         os.environ.pop("FM_ROOT", None)
         os.environ.pop("FM_PORT", None)
         os.environ.pop("FM_HOST", None)
+
+
+class UpdateTests(unittest.TestCase):
+    def _repo(self, root: Path) -> None:
+        env = {
+            **os.environ,
+            "GIT_AUTHOR_NAME": "Test",
+            "GIT_AUTHOR_EMAIL": "test@example.com",
+            "GIT_COMMITTER_NAME": "Test",
+            "GIT_COMMITTER_EMAIL": "test@example.com",
+        }
+        subprocess.run(["git", "init", "-q", "-b", "main"], cwd=root, check=True, env=env)
+        (root / "README.md").write_text("hello\n", encoding="utf-8")
+        subprocess.run(["git", "add", "README.md"], cwd=root, check=True, env=env)
+        subprocess.run(["git", "commit", "-qm", "initial"], cwd=root, check=True, env=env)
+
+    def test_remote_slug_accepts_https_and_ssh(self):
+        self.assertEqual(
+            parse_remote_slug("https://github.com/mokuken/frappe-multibench.git"),
+            "mokuken/frappe-multibench",
+        )
+        self.assertEqual(
+            parse_remote_slug("git@github.com:mokuken/frappe-multibench.git"),
+            "mokuken/frappe-multibench",
+        )
+        self.assertEqual(parse_remote_slug("https://gitlab.com/team/repo.git"), "")
+
+    def test_version_tuple_orders_tags(self):
+        self.assertEqual(version_tuple("v1.10.2"), (1, 10, 2))
+        self.assertEqual(version_tuple("1.0"), (1, 0))
+        self.assertEqual(version_tuple("not-a-tag"), ())
+        self.assertGreater(version_tuple("v1.10.0"), version_tuple("v1.9.9"))
+
+    def test_compare_state_classifies_commits(self):
+        self.assertEqual(compare_state("aaa", "aaa"), "up-to-date")
+        self.assertEqual(compare_state("aaa", "bbb", commits_ahead=0, commits_behind=3), "update-available")
+        self.assertEqual(compare_state("aaa", "bbb", commits_ahead=2, commits_behind=0), "ahead")
+        self.assertEqual(compare_state("aaa", "bbb", commits_ahead=1, commits_behind=1), "diverged")
+        self.assertEqual(compare_state("aaa", "bbb"), "update-available")
+        self.assertEqual(compare_state("", "bbb"), "unknown")
+
+    def test_apply_blocked_explains_why(self):
+        clean = {"available": True, "dirty": False, "branch": "main", "upstream": "origin/main"}
+        self.assertEqual(apply_blocked(clean, "update-available"), "")
+        self.assertIn("local changes", apply_blocked({**clean, "dirty": True}, "update-available"))
+        self.assertIn("detached", apply_blocked({**clean, "branch": "HEAD"}, "update-available"))
+        self.assertIn("diverged", apply_blocked(clean, "diverged"))
+        self.assertIn("ahead", apply_blocked(clean, "ahead"))
+
+    def test_local_state_reads_the_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._repo(root)
+            settings = Settings(root=root, repo_root=root, home=root, user="tester")
+
+            state = local_state(settings)
+            self.assertTrue(state["available"])
+            self.assertEqual(state["branch"], "main")
+            self.assertEqual(len(state["commit"]), 40)
+            self.assertFalse(state["dirty"])
+            self.assertEqual(state["upstream"], "origin/main")
+
+            (root / "README.md").write_text("changed\n", encoding="utf-8")
+            self.assertTrue(local_state(settings)["dirty"])
+
+    def test_probe_without_a_checkout_is_unknown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            settings = Settings(root=root, repo_root=root, home=root, user="tester")
+            state = probe(settings)
+            self.assertEqual(state["state"], "unknown")
+            self.assertFalse(state["available"])
+            self.assertIn("not running from a git checkout", state["error"])
+
+    def test_compare_maps_github_counts_to_local_direction(self):
+        payload = {
+            "ahead_by": 3,
+            "behind_by": 1,
+            "commits": [
+                {"commit": {"message": "new work\nbody", "author": {"date": "2026-12-14T00:00:00Z"}}}
+            ],
+        }
+        with patch("manager.updates._api", return_value=payload):
+            ahead, behind, detail = _compare("owner/repo", "a" * 40, "b" * 40)
+        self.assertEqual(ahead, 1)
+        self.assertEqual(behind, 3)
+        self.assertEqual(detail["subject"], "new work")
+        self.assertEqual(detail["date"], "2026-12-14T00:00:00Z")
+
+    def test_probe_reports_an_available_update(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            settings = Settings(root=root, repo_root=root, home=root, user="tester")
+            local = {
+                "available": True,
+                "version": "1.1.0",
+                "commit": "a" * 40,
+                "short": "aaaaaaa",
+                "branch": "main",
+                "upstream": "origin/main",
+                "describe": "v1.1.0-2-gaaaaaaa",
+                "dirty": False,
+                "remote": "https://github.com/mokuken/frappe-multibench.git",
+                "slug": "mokuken/frappe-multibench",
+                "repo_url": "https://github.com/mokuken/frappe-multibench",
+                "error": "",
+            }
+            with patch("manager.updates.local_state", return_value=local), patch(
+                "manager.updates._remote_sha", return_value="b" * 40
+            ), patch(
+                "manager.updates._compare", return_value=(0, 3, {"subject": "new work"})
+            ), patch(
+                "manager.updates._api", return_value=None
+            ):
+                state = probe(settings)
+            self.assertEqual(state["state"], "update-available")
+            self.assertTrue(state["available"])
+            self.assertTrue(state["can_apply"])
+            self.assertEqual(state["commits_behind"], 3)
+            self.assertEqual(state["commits_ahead"], 0)
+            self.assertEqual(state["remote"]["subject"], "new work")
+
+    def test_ancestry_classifies_commits_without_github(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._repo(root)
+            env = {
+                **os.environ,
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.com",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.com",
+            }
+
+            def head() -> str:
+                return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+
+            first = head()
+            (root / "second.txt").write_text("x\n", encoding="utf-8")
+            subprocess.run(["git", "add", "second.txt"], cwd=root, check=True, env=env)
+            subprocess.run(["git", "commit", "-qm", "second"], cwd=root, check=True, env=env)
+            second = head()
+
+            self.assertEqual(_ancestry(root, second, first), (1, 0))
+            self.assertEqual(_ancestry(root, first, second), (0, 1))
+            self.assertEqual(_ancestry(root, second, "f" * 40), (None, None))
+
+    def test_probe_reports_local_commits_ahead(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            settings = Settings(root=root, repo_root=root, home=root, user="tester")
+            local = {
+                "available": True,
+                "version": "1.1.0",
+                "commit": "a" * 40,
+                "short": "aaaaaaa",
+                "branch": "main",
+                "upstream": "origin/main",
+                "describe": "v1.1.0-1-gaaaaaaa",
+                "dirty": False,
+                "remote": "https://github.com/mokuken/frappe-multibench.git",
+                "slug": "mokuken/frappe-multibench",
+                "repo_url": "https://github.com/mokuken/frappe-multibench",
+                "error": "",
+            }
+            with patch("manager.updates.local_state", return_value=local), patch(
+                "manager.updates._remote_sha", return_value="b" * 40
+            ), patch(
+                "manager.updates._compare", return_value=(None, None, {})
+            ), patch(
+                "manager.updates._ancestry", return_value=(2, 0)
+            ), patch(
+                "manager.updates._api", return_value=None
+            ):
+                state = probe(settings)
+            self.assertEqual(state["state"], "ahead")
+            self.assertFalse(state["available"])
+            self.assertEqual(state["commits_ahead"], 2)
+            self.assertEqual(state["commits_behind"], 0)
+
+    def test_check_caches_results_until_invalidated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            settings = Settings(root=root, repo_root=root, home=root, user="tester")
+            fake = {"ok": True, "state": "up-to-date", "available": False}
+            try:
+                with patch("manager.updates.probe", return_value=fake) as mocked:
+                    self.assertEqual(check(settings), fake)
+                    self.assertEqual(check(settings), fake)
+                    self.assertEqual(mocked.call_count, 1)
+                    check(settings, force=True)
+                    self.assertEqual(mocked.call_count, 2)
+            finally:
+                invalidate(settings)
+
+    def test_apply_update_fast_forwards_a_clone(self):
+        from manager.updates import apply_update
+
+        env = {
+            **os.environ,
+            "GIT_AUTHOR_NAME": "Test",
+            "GIT_AUTHOR_EMAIL": "test@example.com",
+            "GIT_COMMITTER_NAME": "Test",
+            "GIT_COMMITTER_EMAIL": "test@example.com",
+        }
+
+        def git(cwd: Path, *args: str) -> None:
+            subprocess.run(["git", *args], cwd=cwd, check=True, env=env, capture_output=True)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            origin = base / "origin.git"
+            origin.mkdir()
+            git(origin, "init", "-q", "--bare")
+
+            seed = base / "seed"
+            git(base, "clone", "-q", str(origin), str(seed))
+            (seed / "app.txt").write_text("one\n", encoding="utf-8")
+            git(seed, "add", "app.txt")
+            git(seed, "commit", "-qm", "first")
+            git(seed, "push", "-q", "origin", "HEAD:main")
+
+            work = base / "work"
+            git(base, "clone", "-q", str(origin), str(work))
+            git(work, "checkout", "-q", "-B", "main", "origin/main")
+
+            (seed / "app.txt").write_text("two\n", encoding="utf-8")
+            git(seed, "commit", "-qam", "second")
+            git(seed, "push", "-q", "origin", "HEAD:main")
+
+            settings = Settings(root=work, repo_root=work, home=work, user="tester")
+
+            class Context:
+                def __init__(self):
+                    self.steps = []
+                    self.logs = []
+
+                def step(self, message):
+                    self.steps.append(message)
+
+                def log(self, message, level="info"):
+                    self.logs.append((level, message))
+
+                def command(self, argv, **kwargs):
+                    proc = subprocess.run(
+                        [str(a) for a in argv],
+                        cwd=kwargs.get("cwd"),
+                        capture_output=True,
+                        text=True,
+                        env=kwargs.get("env"),
+                    )
+                    if proc.returncode != 0 and not kwargs.get("allow_failure"):
+                        raise RuntimeError(proc.stderr)
+                    return proc.returncode, proc.stdout.splitlines()
+
+            context = Context()
+            with patch("manager.updates.check", return_value={"state": "up-to-date"}):
+                result = apply_update(settings, context)
+
+            self.assertTrue(result["updated"])
+            self.assertTrue(result["restart_required"])
+            self.assertEqual((work / "app.txt").read_text(encoding="utf-8"), "two\n")
+            self.assertEqual(local_state(settings)["dirty"], False)
 
 
 class _StubContext:

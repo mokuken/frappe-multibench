@@ -43,6 +43,8 @@ isolation guarantees of the original install are preserved.
 - **Watch jobs** with live, redacted logs and cancel a running job.
 - **Read credentials** (MariaDB root and site `Administrator`) on demand.
 - **Download backups** and inspect on-disk logs and disk usage.
+- **Check GitHub for updates** and fast-forward the manager checkout from
+  **Settings → Updates**, without touching benches or their pinned runtimes.
 
 ---
 
@@ -115,6 +117,33 @@ sudo systemctl disable --now frappe-multibench
 | `FM_USER` | `admin` | Basic-auth username. |
 | `FM_MAX_UPLOAD_MB` | `4096` | Max restore upload size. |
 | `FM_COMMAND_TIMEOUT` | `3600` | Per-command timeout (seconds). |
+| `FM_UPDATE_CHECK` | `1` | Set to `0` / `false` to disable the background GitHub check. |
+| `FM_UPDATE_INTERVAL` | `21600` | Seconds between background checks (6 hours; minimum 300). |
+| `FM_UPDATE_TTL` | `900` | Seconds a check result stays cached before the next probe. |
+
+---
+
+## Updates
+
+The manager runs from a git checkout and checks its current branch's upstream on
+GitHub (`mokuken/frappe-multibench`). The first check runs at startup, then every
+`FM_UPDATE_INTERVAL` seconds.
+
+- A newer upstream commit raises an **Update available** banner on every page.
+- **Settings → Updates** shows the local commit, the remote commit, the newest
+  release tag (when GitHub has one) and a manual **Check GitHub now** button.
+- **Update now** is enabled only on a clean checkout of a branch with an
+  upstream. It runs as a normal background job: `git fetch --prune origin`,
+  `git merge --ff-only <upstream>`, then `./manager.sh --bootstrap` when
+  `manager/requirements.txt` changed.
+- Restart the manager afterwards to load the new Python code. The job log says
+  whether the root helper or platform stages also changed.
+
+The update path is deliberately narrow: it never runs `bench update`, never
+writes under `$FRAPPE_ROOT`, and never changes an existing bench's Python, Node
+or MariaDB pins. Diverged histories, detached HEADs, dirty checkouts and offline
+hosts are reported, not forced. Set `FM_UPDATE_CHECK=0` to stop all outbound
+checks; manual `git pull --ff-only` keeps working.
 
 ---
 
@@ -129,7 +158,7 @@ sudo systemctl disable --now frappe-multibench
 | **Jobs** (`/jobs`) | All background jobs with status and redacted output. |
 | **Job** (`/jobs/<id>`) | Live log stream for one job, with cancel. |
 | **Health** (`/health`) | Host checks, disk, and every bench's systemd units and ports; `/healthz` stays available as JSON for scripts. |
-| **Settings** (`/settings`) | Resolved paths, helper status, installed runtimes and environment. |
+| **Settings** (`/settings`) | Resolved paths, helper status, installed runtimes, GitHub update status and environment. |
 
 Confirmations are required for destructive actions (delete bench, drop site,
 restore, delete backup). Deleting a bench or dropping a site asks you to type
@@ -279,6 +308,9 @@ restart does not lose the history you can read.
 - `manager/benches.json`, backups, uploads and jobs live in
   `$FRAPPE_ROOT/manager` (mode `700`) and are created by the app.
 - State-changing requests are origin-checked; cross-origin `POST`s are rejected.
+- Update checks are outbound HTTPS reads of the public GitHub API plus
+  `git ls-remote`. Applying an update requires an explicit click, a clean
+  checkout and a fast-forward merge; the manager never auto-merges or resets.
 - This is still a **local development** tool — there is no TLS, user
   management, or rate limiting. Put it behind your own proxy if you expose it.
 
@@ -303,6 +335,7 @@ manager/
   services.py     helper calls, systemd/redis state, stack control, env
   backups.py      backup/restore pipelines, backup metadata
   ops.py          create/delete bench, apps, sites, maintenance
+  updates.py      GitHub update check + fast-forward job
   privhelper.sh   validated root helper (installed by --install-sudoers)
   templates/      Jinja2 pages (base, dashboard, new_bench, bench, jobs, job, health, settings)
   static/         fm.css + fm.js (all UI behaviour)
@@ -319,6 +352,9 @@ The UI is built on a small JSON API (all paths under the manager origin):
 
 ```
 GET  /healthz                                   manager liveness as JSON
+GET  /api/update                                cached update state (probes if empty)
+POST /api/update/check                          force a GitHub check now
+POST /api/update/apply                          fast-forward as a background job
 GET  /api/status
 GET  /api/benches
 POST /api/benches
@@ -374,6 +410,9 @@ written to job parameters.
 | Create/start/stop/delete are disabled | Expected without the helper; the UI still lists and inspects benches. |
 | `Refusing to bind a non-loopback address without authentication` | Set `FM_PASSWORD` before using `--host 0.0.0.0`. |
 | Multibench starts but shows no benches | Check `FM_ROOT` / `--root` points at the install (default `~/frappe`), and that `benches/*-bench` exist. |
+| Update status says `unknown` | The host could not reach GitHub. Check DNS/proxy, then **Check GitHub now**; manual `git pull` still works. |
+| **Update now** is disabled | The checkout is dirty, detached, diverged, or has no upstream. Commit/stash or pull manually in a terminal. |
+| New code not active after updating | Restart the manager (`sudo systemctl restart frappe-multibench`, or stop and run `./manager.sh`). |
 | Restore fails on `max_allowed_packet` | The dump has a 100MB+ `INSERT`; every managed bench uses 512M on both server and client. Refresh `~/.my.cnf` with `./setup.sh --only 03-mariadb`. |
 | A job is stuck | Open the job page, read the log, then cancel. Check the matching bench log under `$FRAPPE_ROOT/logs`. |
 | Login/credentials wrong after restore | Restore can reset the site admin password; read the current value on the bench credentials panel. |

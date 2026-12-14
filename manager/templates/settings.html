@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
+{% set repo_url = repo_url or "https://github.com/mokuken/frappe-multibench" %}
 {% block title %}Settings · {{ app_name }}{% endblock %}
 {% block kicker %}System{% endblock %}
 {% block page_title %}Settings{% endblock %}
@@ -67,6 +68,65 @@
       <div><span>Node (nvm)</span>{% for v in versions.node %}<span class="chip">{{ v }}</span>{% endfor %}{% if not versions.node %}<span class="muted">none found</span>{% endif %}</div>
       <div><span>MariaDB</span>{% for v in versions.mariadb %}<span class="chip">{{ v }}</span>{% endfor %}{% if not versions.mariadb %}<span class="muted">none found</span>{% endif %}</div>
     </div>
+  </section>
+
+  <section class="panel span-2" id="updates">
+    <div class="panel-head">
+      <div><span class="kicker">Updates</span><h2>Manager &amp; repository</h2></div>
+      {% if update and update.available %}
+      <span class="status-pill status-running"><span class="dot"></span>update available</span>
+      {% elif update and update.state == 'up-to-date' %}
+      <span class="status-pill status-success"><span class="dot"></span>up to date</span>
+      {% elif update %}
+      <span class="status-pill status-queued"><span class="dot"></span>unknown</span>
+      {% else %}
+      <span class="status-pill status-queued"><span class="dot"></span>not checked</span>
+      {% endif %}
+    </div>
+    <p class="panel-note">Multibench watches its <a href="{{ repo_url }}" target="_blank" rel="noreferrer">public GitHub repository</a> for newer commits. Updating only changes this manager checkout; benches, sites, databases and their pinned runtimes are never touched.</p>
+    <div class="kv-list compact">
+      <div><span>Version</span><code>v{{ app_version }}</code></div>
+      <div><span>Checkout</span><code>{{ update.local.describe or 'unknown' if update else '—' }}{% if update and update.local.dirty %} · local changes{% endif %}</code></div>
+      <div><span>Branch</span><code>{% if update %}{{ update.local.branch or '—' }}{% if update.local.upstream %} → {{ update.local.upstream }}{% endif %}{% else %}—{% endif %}</code></div>
+      <div><span>Last checked</span><code>{% if update and update.checked_at %}{{ update.checked_at[:16].replace('T', ' ') }} UTC{% else %}not checked yet{% endif %}</code></div>
+      {% if update and update.available %}
+      <div><span>Available</span><code>{{ update.remote.short }}{% if update.remote.version %} · {{ update.remote.version }}{% endif %}</code></div>
+      {% elif update and update.state == 'up-to-date' %}
+      <div><span>Remote</span><code>{{ update.remote.label }} · {{ update.remote.short }}</code></div>
+      {% endif %}
+    </div>
+
+    {% if update and update.available %}
+      {% if update.remote.subject %}
+      <div class="callout mt">{{ icon('info', 16) }}<div><strong>{{ update.remote.short }}</strong> — {{ update.remote.subject }}{% if update.remote.date %}<br><span class="subtle">{{ update.remote.date[:16].replace('T', ' ') }} UTC</span>{% endif %}</div></div>
+      {% endif %}
+      {% if update.state == 'diverged' %}
+      <div class="callout callout-warn mt">{{ icon('warning', 16) }}<div>Your branch and GitHub have diverged. Merge the changes in a terminal with <code>git pull --rebase</code> before updating here.</div></div>
+      {% elif update.local.dirty %}
+      <div class="callout callout-warn mt">{{ icon('warning', 16) }}<div>The checkout has uncommitted changes, so automatic updates are disabled. Commit or stash them first.</div></div>
+      {% endif %}
+      <div class="btn-row mt">
+        <a class="btn btn-ghost btn-sm" href="{{ update.remote.url }}" target="_blank" rel="noreferrer">{{ icon('external', 14) }} View on GitHub</a>
+        {% if update.can_apply %}
+        <button class="btn btn-primary btn-sm" type="button" data-api="/api/update/apply" data-confirm="Pull the latest commits from GitHub and refresh manager dependencies? Restart the manager afterwards to load the new code.">{{ icon('download', 14) }} Update now</button>
+        {% elif update.apply_blocked and update.state != 'diverged' and not update.local.dirty %}
+        <span class="subtle">{{ update.apply_blocked }}</span>
+        {% endif %}
+      </div>
+      {% if update.can_apply %}<p class="subtle mt">After the job finishes, restart the manager: <code>sudo systemctl restart frappe-multibench</code> (service install) or stop it and run <code>./manager.sh</code>.</p>{% endif %}
+    {% elif update and update.state == 'up-to-date' %}
+      <div class="callout mt">{{ icon('check', 16) }}<div>You are running the newest commit on <code>{{ update.remote.label }}</code>.</div></div>
+    {% elif update and update.state == 'ahead' %}
+      <div class="callout mt">{{ icon('info', 16) }}<div>This checkout has local commits that are not on GitHub yet. Nothing to pull.</div></div>
+    {% elif update and update.error %}
+      <div class="callout callout-warn mt">{{ icon('warning', 16) }}<div>{{ update.error }}. The manager keeps working; try again later or pull manually.</div></div>
+    {% endif %}
+
+    <div class="btn-row mt">
+      <button class="btn btn-ghost btn-sm" type="button" data-api="/api/update/check" data-reload="1">{{ icon('refresh', 14) }} Check GitHub now</button>
+      <a class="btn btn-ghost btn-sm" href="{{ repo_url }}/issues" target="_blank" rel="noreferrer">{{ icon('warning', 14) }} Report an issue</a>
+    </div>
+    <p class="subtle mt">Automatic checks run every 6 hours and never install anything. Disable them with <code>FM_UPDATE_CHECK=0</code>. Manual update: <code>git pull --ff-only</code>, then <code>./manager.sh --bootstrap</code>.</p>
   </section>
 
   <section class="panel span-2">

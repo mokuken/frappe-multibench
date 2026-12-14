@@ -11,7 +11,9 @@ from pathlib import Path
 from typing import Any
 
 APP_NAME = "Frappe Multibench"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
+REPO_SLUG = "mokuken/frappe-multibench"
+REPO_URL = f"https://github.com/{REPO_SLUG}"
 
 # Verified build presets for the supported Frappe majors. Creating a bench from
 # a preset reuses the pinned runtimes so the compatibility fixes still apply.

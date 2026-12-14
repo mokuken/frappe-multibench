@@ -19,8 +19,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
-from . import APP_NAME, APP_VERSION, backups, ops
+from . import APP_NAME, APP_VERSION, backups, ops, updates
 from .config import (
+    REPO_URL,
     PresetError,
     Settings,
     all_presets,
@@ -72,6 +73,12 @@ def _asset_version() -> str:
 app = FastAPI(title=APP_NAME, version=APP_VERSION, docs_url=None, redoc_url=None)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 templates = Jinja2Templates(directory=str(TEMPLATE_DIR))
+
+
+@app.on_event("startup")
+async def _start_update_watcher() -> None:
+    """Probe GitHub once per process, then every few hours (daemon thread)."""
+    updates.start_background_check(settings)
 
 
 # ---------------------------------------------------------------------------
@@ -319,6 +326,8 @@ def _render(request: Request, template: str, context: dict[str, Any], status_cod
         "helper_detail": helper_available(settings)[1],
         "recent_jobs": jobs.list(6),
         "settings": settings,
+        "repo_url": REPO_URL,
+        "update": updates.cached(settings),
     }
     base.update(context)
     return templates.TemplateResponse(request, template, base, status_code=status_code)
@@ -540,6 +549,40 @@ async def health_page(request: Request):
 @app.get("/healthz")
 async def healthz():
     return {"ok": True, "app": APP_NAME, "version": APP_VERSION}
+
+
+# ---------------------------------------------------------------------------
+# Updates (public GitHub checkout)
+# ---------------------------------------------------------------------------
+@app.get("/api/update")
+def api_update():
+    return {"ok": True, "update": updates.cached(settings) or updates.check(settings)}
+
+
+@app.post("/api/update/check")
+def api_update_check():
+    return {"ok": True, "update": updates.check(settings, force=True)}
+
+
+@app.post("/api/update/apply")
+def api_update_apply():
+    state = updates.cached(settings) or updates.check(settings)
+    if not state.get("can_apply"):
+        return _json_error(
+            RuntimeError(state.get("apply_blocked") or "No update is available to apply"),
+            409,
+        )
+    remote = state.get("remote") or {}
+
+    def fn(ctx):
+        return updates.apply_update(settings, ctx)
+
+    return _submit(
+        "update",
+        f"Update Multibench to {remote.get('short') or 'latest'}",
+        fn,
+        params={"from": (state.get("local") or {}).get("short", ""), "to": remote.get("short", "")},
+    )
 
 
 # ---------------------------------------------------------------------------

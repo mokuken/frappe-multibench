@@ -1,4 +1,5 @@
 {% from "_icons.html" import icon %}
+{% set repo_url = repo_url or "https://github.com/mokuken/frappe-multibench" %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -65,8 +66,8 @@
           {{ icon('info') }}<span>About</span>
         </button>
         <div class="side-meta">
-          <span>MIT licensed</span>
-          <a href="https://frappeframework.com" target="_blank" rel="noreferrer">Frappe docs {{ icon('external', 12) }}</a>
+          <span>v{{ app_version }} · MIT licensed</span>
+          <a href="{{ repo_url }}" target="_blank" rel="noreferrer">Repository {{ icon('external', 12) }}</a>
         </div>
       </div>
     </aside>
@@ -100,6 +101,30 @@
           <div class="banner-actions">
             <button class="btn btn-ghost btn-sm" type="button" data-copy="./manager.sh --install-sudoers">{{ icon('copy', 14) }} Copy</button>
             <button class="btn btn-ghost btn-sm" type="button" data-api="/api/helper/check" data-reload="1">{{ icon('refresh', 14) }} Re-check</button>
+          </div>
+        </div>
+        {% endif %}
+
+        {% if update and update.available %}
+        <div class="banner banner-info" id="update-banner">
+          <span class="banner-icon">{{ icon('download') }}</span>
+          <div class="banner-body">
+            <strong>{{ 'Update available' if update.can_apply else 'Repository differs from GitHub' }}</strong>
+            <span>
+              {%- if update.commits_behind -%}
+                {{ update.commits_behind }} new commit{{ 's' if update.commits_behind != 1 }} on {{ update.remote.label }}
+              {%- elif update.state == 'diverged' -%}
+                Local and GitHub histories have diverged
+              {%- else -%}
+                New commits on {{ update.remote.label }}
+              {%- endif -%}
+              {%- if update.remote.version %} · latest release {{ update.remote.version }}{% endif %}
+            </span>
+            {% if update.remote.subject %}<span class="banner-detail">{{ update.remote.short }} · {{ update.remote.subject }}</span>{% endif %}
+          </div>
+          <div class="banner-actions">
+            <a class="btn btn-ghost btn-sm" href="{{ update.remote.url }}" target="_blank" rel="noreferrer">{{ icon('external', 14) }} GitHub</a>
+            <a class="btn btn-primary btn-sm" href="/settings#updates">{{ icon('download', 14) }} Review update</a>
           </div>
         </div>
         {% endif %}
@@ -148,6 +173,7 @@
           <div><dt>Built on</dt><dd>Frappe Framework</dd></div>
         </dl>
         <div class="about-links">
+          <a class="btn btn-ghost btn-sm" href="{{ repo_url }}" target="_blank" rel="noreferrer">{{ icon('link', 14) }} Repository {{ icon('external', 12) }}</a>
           <a class="btn btn-ghost btn-sm" href="https://harlykhen.vercel.app/" target="_blank" rel="noreferrer">{{ icon('site', 14) }} Portfolio {{ icon('external', 12) }}</a>
           <a class="btn btn-ghost btn-sm" href="https://github.com/mokuken" target="_blank" rel="noreferrer">{{ icon('link', 14) }} GitHub {{ icon('external', 12) }}</a>
         </div>

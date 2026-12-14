@@ -1,9 +1,19 @@
-# frappe-multibench
+# Frappe Multibench
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-2f6f4f)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Ubuntu%2026.04%20%C2%B7%20WSL2-e95420)](docs/COMPATIBILITY.md)
+[![Frappe](https://img.shields.io/badge/Frappe-v11%20to%20v16-0089ff)](docs/COMPATIBILITY.md)
+[![GitHub stars](https://img.shields.io/github/stars/mokuken/frappe-multibench?style=flat&color=ec6500)](https://github.com/mokuken/frappe-multibench)
 
 Provision an **isolated, version-pinned Frappe platform** on a fresh
 **Ubuntu 26.04 LTS (WSL2)** machine, then create and manage **any number of
 benches** from a local **web UI** — list, create, delete, install apps, and back
 up/restore sites without memorising `bench` commands.
+
+Source and issue tracker: **https://github.com/mokuken/frappe-multibench**.
+The manager checks that repository for newer commits and can fast-forward
+itself from **Settings → Updates** (see [Updating](#updating)); existing benches
+and their pins are never touched.
 
 A fresh `./setup.sh` prepares the platform only: system packages, five Python
 and six Node runtimes, the MariaDB tarballs, and the manager. **It creates no
@@ -46,7 +56,7 @@ Inside the Ubuntu shell:
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/<you>/frappe-multibench.git
+git clone https://github.com/mokuken/frappe-multibench.git
 cd frappe-multibench
 
 ./setup.sh --check                # preflight + print the plan, changes nothing
@@ -64,7 +74,7 @@ If you prefer to authorize the helper separately, run `./setup.sh` and then
 Optional Windows convenience wrapper:
 
 ```powershell
-.\bootstrap.ps1 -RepoUrl https://github.com/<you>/frappe-multibench.git
+.\bootstrap.ps1 -RepoUrl https://github.com/mokuken/frappe-multibench.git
 ```
 
 It installs the WSL distro if missing, clones the repo inside WSL and runs
@@ -124,7 +134,9 @@ Open **http://127.0.0.1:8090**. From there you can:
 - **back up and restore** a site (database + files + config), including uploads;
 - **migrate, clear cache, toggle the scheduler, build, ping**;
 - follow **background jobs** in a live, redacted log and cancel them;
-- read DB/site credentials on demand and download backups.
+- read DB/site credentials on demand and download backups;
+- **check GitHub for updates** and fast-forward the manager checkout from
+  **Settings → Updates** (existing benches and their pins stay untouched).
 
 Everything privileged goes through a single root-owned helper,
 `/usr/local/sbin/frappe-multibench-helper`, pinned by
@@ -135,6 +147,46 @@ Run it as a service with `./manager.sh --install-service`, then
 `systemctl status frappe-multibench`. Full reference — options, environment
 variables, API, security model and troubleshooting — is in
 [docs/MANAGER.md](docs/MANAGER.md).
+
+---
+
+## Updating
+
+The manager knows it is a git checkout and watches
+[github.com/mokuken/frappe-multibench](https://github.com/mokuken/frappe-multibench):
+
+- At startup, then every six hours, it checks the current branch's upstream in
+  the background. When GitHub has newer commits, every page shows an
+  **Update available** banner with the new commit subject and a link.
+- **Settings → Updates** shows the local commit, the newest remote commit and a
+  **Check GitHub now** button. On a clean checkout, **Update now** runs
+  `git fetch` + `git merge --ff-only` as a tracked background job and refreshes
+  the manager dependencies when `manager/requirements.txt` changed.
+- Restart the manager afterwards to load the new code:
+
+```bash
+sudo systemctl restart frappe-multibench   # if installed as a service
+# or stop the UI and start it again: ./manager.sh
+```
+
+The manual equivalent, from a terminal:
+
+```bash
+cd ~/frappe-multibench
+git pull --ff-only
+./manager.sh --bootstrap      # only reinstalls deps when requirements changed
+./manager.sh
+```
+
+Updates only move the **manager checkout**. They never run `bench update`,
+never touch `$FRAPPE_ROOT`, and never change an existing bench's Python, Node or
+MariaDB pins. If a release changes `manager/privhelper.sh`, refresh the root
+helper once with `./manager.sh --install-sudoers`; if it changes the platform
+stages, re-run `./setup.sh` (it skips finished work).
+
+Automatic updates are refused on a dirty checkout, a detached HEAD or a branch
+without an upstream — commit/stash first or pull manually. Disable background
+checks entirely with `FM_UPDATE_CHECK=0`.
 
 ---
 
@@ -235,7 +287,7 @@ ignored by git.
 setup.sh                 entrypoint / stage runner
 bootstrap.ps1            optional Windows -> WSL bootstrap
 manager.sh               web UI launcher (--bootstrap / --install-sudoers / --install-service)
-manager/                 FastAPI web control room (see docs/MANAGER.md)
+manager/                 FastAPI control room, presets, jobs and update checker
 tests/                   stdlib unittest suite for the manager core
 lib/common.sh            user/root helpers, nvm/uv paths, logging
 config/versions.sh       uv/nvm/MariaDB/bench/wheel versions
@@ -294,6 +346,9 @@ and Node dependencies and break the pins. To upgrade deliberately, create a new
 bench at the desired preset, migrate/test a restored backup there, then remove
 the old bench.
 
+Updating Multibench itself ([see above](#updating)) is different: it only
+fast-forwards the manager checkout and leaves every bench on its pins.
+
 ## Troubleshooting (quick)
 
 | Symptom | Fix |
@@ -320,6 +375,14 @@ service files). To remove the platform:
 sudo rm -f /etc/sudoers.d/frappe-multibench /usr/local/sbin/frappe-multibench-helper
 rm -rf ~/frappe          # DESTROYS all sites, databases and backups
 ```
+
+## Project links
+
+- **Repository** — [github.com/mokuken/frappe-multibench](https://github.com/mokuken/frappe-multibench)
+- **Issues** — [github.com/mokuken/frappe-multibench/issues](https://github.com/mokuken/frappe-multibench/issues)
+- **Manager reference** — [docs/MANAGER.md](docs/MANAGER.md)
+- **Compatibility notes** — [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)
+- **Author** — Harly Khen V. Quimelat ([MokuKen](https://github.com/mokuken))
 
 ## License
 
