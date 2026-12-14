@@ -958,9 +958,9 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
 .activity-table td { padding-top: 7px; padding-bottom: 7px; }
 
 /* ---------------------------------------------------------------- forms */
-.field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .field > span em { font-style: normal; text-transform: none; letter-spacing: 0; color: var(--faint); font-size: 9px; }
-.field small { font-size: 10px; color: var(--faint); line-height: 1.45; }
+.field small { margin-top: 1px; font-size: 10px; color: var(--faint); line-height: 1.45; }
 .field input, .field select, .field textarea {
   width: 100%; height: 32px; padding: 0 9px;
   background: var(--surface);
@@ -973,7 +973,9 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
 .field input[type="file"] { height: auto; min-height: 32px; padding: 4px 6px; font-size: 11px; }
 .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--ink); box-shadow: var(--ring); }
 .field input::placeholder, .field textarea::placeholder { color: var(--faint); }
-.field-grid { display: grid; gap: 12px; }
+.field-grid { display: grid; gap: 14px; }
+.field-grid + .field-grid { margin-top: 14px; }
+.advanced .field-grid + .field-grid { margin-top: 0; }
 .field-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .field-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* author display beats [hidden], so the toggle needs the reset explicitly */
