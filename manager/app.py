@@ -332,7 +332,11 @@ def _require_bench(key: str):
 
 
 def _json_error(exc: Exception, status_code: int = 400) -> JSONResponse:
-    return JSONResponse(status_code=status_code, content={"ok": False, "error": str(exc)})
+    payload: dict[str, Any] = {"ok": False, "error": str(exc)}
+    code = getattr(exc, "code", "")
+    if isinstance(code, str) and code:
+        payload["code"] = code
+    return JSONResponse(status_code=status_code, content=payload)
 
 
 def _submit(kind: str, title: str, fn, *, bench: str = "", params: dict[str, Any] | None = None) -> JSONResponse:
@@ -609,7 +613,7 @@ async def api_create_bench(request: Request):
         "node": req.node,
         "mariadb": req.mariadb,
         "ports": req.ports,
-        "apps": [f"{name}:{ref}" if ref else name for name, ref, _ in req.apps],
+        "apps": [spec.label for spec in req.apps],
     }
     return _submit(
         "create",
@@ -803,11 +807,11 @@ async def api_drop_site(request: Request, key: str, site: str):
 @app.post("/api/apps/verify")
 def api_verify_app(data: dict[str, Any]):
     try:
-        result = ops.verify_app(
-            str(data.get("name") or ""),
-            str(data.get("ref") or ""),
-            str(data.get("url") or ""),
-        )
+        spec = ops.parse_app_item(data)
+        if not spec:
+            return _json_error(RegistryError("Enter an app name or a Git URL"))
+        username, token = ops.resolve_app_credentials(secrets, spec)
+        result = ops.verify_app(spec.name, spec.ref, spec.url, username, token)
     except RegistryError as exc:
         return _json_error(exc)
     return {"ok": True, **result}
@@ -822,42 +826,25 @@ async def api_install_apps(request: Request, key: str):
         raw_apps = [p for p in raw_apps.replace(",", " ").split() if p]
     if not isinstance(raw_apps, list) or not raw_apps:
         return _json_error(RegistryError("Select at least one app"))
-    specs: list[tuple[str, str, str]] = []
-    for item in raw_apps:
-        if isinstance(item, dict):
-            name = str(item.get("name") or "").strip()
-            ref = str(item.get("ref") or "").strip()
-            url = str(item.get("url") or "").strip()
-            if url:
-                specs.append((name, ref, url))
-            elif name:
-                specs.append((name, ref, ""))
-        else:
-            name, _, ref = str(item).partition(":")
-            if name:
-                specs.append((name, ref, ""))
+    try:
+        specs = [spec for item in raw_apps if (spec := ops.parse_app_item(item))]
+    except RegistryError as exc:
+        return _json_error(exc)
+    deduped: dict[tuple[str, str, str], Any] = {}
+    for spec in specs:
+        deduped[(spec.name, spec.ref, spec.url)] = spec
+    final = [spec for spec in deduped.values() if spec.name != "frappe"]
+    if not final:
+        return _json_error(RegistryError("Select at least one app"))
     sites = data.get("sites") or [record.site]
     if not isinstance(sites, list):
         return _json_error(RegistryError("sites must be a list"))
-    try:
-        spec_strings = []
-        for name, ref, url in specs:
-            if url:
-                spec_strings.append(url + (f"@{ref}" if ref else ""))
-            elif name:
-                spec_strings.append(f"{name}:{ref}" if ref else name)
-        parsed = ops._parse_app_specs(spec_strings)
-    except RegistryError as exc:
-        return _json_error(exc)
-    final = [item for item in parsed if item[0] != "frappe"]
-    if not final:
-        return _json_error(RegistryError("Select at least one app"))
     return _submit(
         "install-app",
-        f"Install {', '.join(n for n, _, _ in final)} on {key}-bench",
+        f"Install {', '.join(spec.label for spec in final)} on {key}-bench",
         lambda ctx: ops.install_apps(ctx, settings, registry, secrets, record, final, [str(s) for s in sites]),
         bench=key,
-        params={"apps": [n for n, _, _ in final], "sites": sites},
+        params={"apps": [spec.name for spec in final], "sites": sites},
     )
 
 

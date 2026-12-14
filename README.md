@@ -118,7 +118,8 @@ Open **http://127.0.0.1:8090**. From there you can:
   pick values yourself;
 - **delete** a bench, with a typed confirmation;
 - **start/stop/restart** the stack and the MariaDB + Redis units;
-- **install/uninstall apps** by name, `name:ref`, Git URL, or `url@ref`;
+- **install/uninstall apps** by name, `name:ref`, Git URL, or `url@ref`,
+  including private HTTPS repositories with a username and access token;
 - create and **drop sites**;
 - **back up and restore** a site (database + files + config), including uploads;
 - **migrate, clear cache, toggle the scheduler, build, ping**;

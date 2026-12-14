@@ -30,7 +30,17 @@ from manager.config import (
     reset_settings,
     save_custom_preset,
 )
-from manager.ops import _parse_app_specs, _resolve_app_target, parse_create_request, verify_app
+from manager.ops import (
+    ASKPASS_SCRIPT,
+    AppGitError,
+    _display_url,
+    _git_auth_env,
+    _parse_app_specs,
+    _resolve_app_target,
+    parse_app_item,
+    parse_create_request,
+    verify_app,
+)
 from manager.registry import BenchRecord, Registry, RegistryError, slugify_key
 from manager.runner import Redactor, SECRET_ARG_RE
 from manager.secrets import Secrets, SecretsError
@@ -179,7 +189,7 @@ class CustomPresetTests(unittest.TestCase):
         self.assertEqual(req.python, "3.12.16")
         self.assertEqual(req.node, "20.20.2")
         self.assertEqual(req.mariadb, "10.6.28")
-        self.assertEqual([name for name, _, _ in req.apps], ["erpnext", "hrms"])
+        self.assertEqual([spec.name for spec in req.apps], ["erpnext", "hrms"])
 
     def test_create_request_frappe_only_for_empty_apps(self):
         key, _ = save_custom_preset(self.settings, self._valid(label="Bare", apps=""))
@@ -370,6 +380,22 @@ class SecretsTests(unittest.TestCase):
             "--db-root-password=****",
         )
 
+    def test_git_credentials_are_stored_per_host(self):
+        self.secrets.set_git_credential("GitHub.com", "octocat", "ghp_secret_token")
+        self.assertEqual(
+            self.secrets.git_credential("github.com", "octocat"),
+            ("octocat", "ghp_secret_token"),
+        )
+        self.assertEqual(
+            self.secrets.git_credential("github.com"),
+            ("octocat", "ghp_secret_token"),
+        )
+        self.assertIsNone(self.secrets.git_credential("github.com", "someone-else"))
+        self.assertIsNone(self.secrets.git_credential("gitlab.com", "octocat"))
+        self.assertIn("ghp_secret_token", self.secrets.redaction_values())
+        self.secrets.remove_git_credential("github.com")
+        self.assertIsNone(self.secrets.git_credential("github.com", "octocat"))
+
 
 class AppSpecTests(unittest.TestCase):
     def test_name_and_ref(self):
@@ -428,8 +454,105 @@ class AppSpecTests(unittest.TestCase):
     def test_verify_app_reports_missing_repository(self):
         completed = subprocess.CompletedProcess([], 128, stdout="", stderr="fatal: repository not found")
         with patch("manager.ops._run", return_value=completed):
-            with self.assertRaises(RegistryError):
+            with self.assertRaises(AppGitError) as caught:
                 verify_app("missing-app")
+        self.assertEqual(caught.exception.code, "auth_required")
+
+    def test_verify_app_uses_environment_credentials(self):
+        output = "ref: refs/heads/main\tHEAD\nabc1234\trefs/heads/main\n"
+        completed = subprocess.CompletedProcess([], 0, stdout=output, stderr="")
+        calls = []
+
+        def fake_run(argv, **kwargs):
+            calls.append((argv, kwargs.get("env") or {}))
+            return completed
+
+        ambient = {
+            "GIT_ASKPASS": "/home/user/.vscode-server/askpass.sh",
+            "VSCODE_GIT_ASKPASS_NODE": "/node",
+            "VSCODE_GIT_IPC_HANDLE": "/tmp/ipc",
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "credential.helper",
+            "GIT_CONFIG_VALUE_0": "cache",
+        }
+        with patch.dict(os.environ, ambient, clear=False), patch("manager.ops._run", side_effect=fake_run):
+            result = verify_app(
+                "",
+                "",
+                "https://github.com/CrescoAU/cresco_portal.git",
+                "octocat",
+                "ghp_secret_token",
+            )
+        self.assertEqual(result["app"]["ref"], "main")
+        argv, env = calls[0]
+        self.assertEqual(argv, ["git", "ls-remote", "--symref", "https://github.com/CrescoAU/cresco_portal.git"])
+        self.assertNotIn("ghp_secret_token", " ".join(argv))
+        self.assertEqual(env["GIT_ASKPASS"], str(ASKPASS_SCRIPT))
+        self.assertEqual(env["GIT_TERMINAL_PROMPT"], "0")
+        self.assertEqual(env["FM_GIT_HOST"], "github.com")
+        self.assertEqual(env["FM_GIT_USERNAME"], "octocat")
+        self.assertEqual(env["FM_GIT_PASSWORD"], "ghp_secret_token")
+        self.assertNotIn("VSCODE_GIT_ASKPASS_NODE", env)
+        self.assertNotIn("VSCODE_GIT_IPC_HANDLE", env)
+        self.assertEqual(env["GIT_CONFIG_KEY_0"], "credential.helper")
+        self.assertEqual(env["GIT_CONFIG_VALUE_0"], "")
+
+    def test_verify_app_reports_wrong_credentials(self):
+        completed = subprocess.CompletedProcess([], 128, stdout="", stderr="fatal: Authentication failed")
+        with patch("manager.ops._run", return_value=completed):
+            with self.assertRaises(AppGitError) as caught:
+                verify_app("crm", url="", username="octocat", token="bad-token")
+        self.assertEqual(caught.exception.code, "auth_failed")
+
+    def test_git_auth_env_without_credentials_fails_fast(self):
+        env = _git_auth_env(
+            {"GIT_ASKPASS": "/usr/lib/askpass", "PATH": "/usr/bin"},
+            "https://github.com/frappe/crm",
+        )
+        self.assertEqual(env["GIT_ASKPASS"], "true")
+        self.assertNotIn("FM_GIT_PASSWORD", env)
+
+    def test_git_auth_requires_https(self):
+        with self.assertRaises(RegistryError):
+            parse_app_item(
+                {
+                    "name": "custom",
+                    "url": "ssh://git@github.com/org/custom.git",
+                    "username": "octocat",
+                    "token": "ghp_secret",
+                }
+            )
+
+    def test_git_auth_rejects_embedded_credentials(self):
+        with self.assertRaises(RegistryError):
+            parse_app_item(
+                {
+                    "name": "custom",
+                    "url": "https://octocat:ghp_secret@github.com/org/custom.git",
+                }
+            )
+        self.assertEqual(
+            _display_url("https://octocat:ghp_secret@github.com/org/custom.git"),
+            "https://github.com/org/custom.git",
+        )
+        self.assertEqual(_display_url("https://github.com/org/custom.git"), "https://github.com/org/custom.git")
+
+    def test_parse_app_item_keeps_credentials_out_of_label(self):
+        spec = parse_app_item(
+            {
+                "name": "cresco_portal",
+                "ref": "staging",
+                "url": "https://github.com/CrescoAU/cresco_portal.git",
+                "username": "octocat",
+                "token": "ghp_secret",
+                "remember": True,
+            }
+        )
+        self.assertIsNotNone(spec)
+        self.assertEqual(spec.label, "cresco_portal:staging")
+        self.assertEqual(spec.username, "octocat")
+        self.assertEqual(spec.token, "ghp_secret")
+        self.assertTrue(spec.remember)
 
 
 class SettingsTests(unittest.TestCase):

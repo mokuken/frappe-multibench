@@ -102,10 +102,71 @@ class Secrets:
                 self._write(data)
 
     def set(self, name: str, value: str) -> None:
+        self.set_many({name: value})
+
+    def set_many(self, values: dict[str, str]) -> None:
         with self._lock:
             data = self._load()
-            data[name] = value
-            self._write(data)
+            changed = False
+            for name, value in values.items():
+                if data.get(name) != value:
+                    data[name] = value
+                    changed = True
+            if changed:
+                self._write(data)
+
+    def unset(self, name: str) -> None:
+        with self._lock:
+            data = self._load()
+            if name in data:
+                data.pop(name, None)
+                self._write(data)
+
+    # -- Git credentials for private app repositories ---------------------
+    @staticmethod
+    def _git_host_var(host: str) -> str:
+        cleaned = re.sub(r"[^A-Za-z0-9]+", "_", host.strip().lower()).strip("_")
+        return cleaned.upper()
+
+    @classmethod
+    def git_credential_var(cls, host: str, field: str) -> str:
+        key = cls._git_host_var(host)
+        if not key:
+            raise SecretsError("Missing Git host for credential storage")
+        return f"GIT_{field.upper()}_{key}"
+
+    def set_git_credential(self, host: str, username: str, token: str) -> None:
+        if not (host and username and token):
+            return
+        self.set_many(
+            {
+                self.git_credential_var(host, "user"): username,
+                self.git_credential_var(host, "token"): token,
+            }
+        )
+
+    def git_credential(self, host: str, username: str = "") -> tuple[str, str] | None:
+        key = self._git_host_var(host)
+        if not key:
+            return None
+        data = self._load()
+        token = data.get(f"GIT_TOKEN_{key}", "")
+        saved_user = data.get(f"GIT_USER_{key}", "")
+        if not token or not (saved_user or username):
+            return None
+        if username and saved_user and username != saved_user:
+            return None
+        return saved_user or username, token
+
+    def remove_git_credential(self, host: str) -> None:
+        key = self._git_host_var(host)
+        if not key:
+            return
+        with self._lock:
+            data = self._load()
+            removed = data.pop(f"GIT_USER_{key}", None), data.pop(f"GIT_TOKEN_{key}", None)
+            if any(removed):
+                self._write(data)
 
     def db_password(self, key: str) -> str:
         value = self.get(self.db_var(key))

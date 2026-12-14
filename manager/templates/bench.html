@@ -174,11 +174,17 @@
 
     <div class="panel">
       <div class="panel-head"><div><span class="kicker">Install</span><h2>Fetch and install an app</h2></div></div>
-      <form id="install-app-form" data-app-form="/api/benches/{{ b.key }}/apps/install">
+      <form id="install-app-form" data-app-form="/api/benches/{{ b.key }}/apps/install" data-installed-apps="{{ b.apps|join(' ') }}">
         <div class="field-grid three">
           <label class="field"><span>App name</span><input type="text" name="app_name" placeholder="erpnext" required></label>
           <label class="field"><span>Branch / tag</span><input type="text" name="app_ref" placeholder="v{{ b.frappe_version.split('.')[0] }} default"></label>
           <label class="field"><span>Git URL <em>optional</em></span><input type="text" name="app_url" placeholder="https://github.com/org/app"></label>
+        </div>
+        <button class="btn btn-ghost btn-sm mt" type="button" id="toggle-install-app-auth" data-toggle-app-auth="install-app-auth" aria-controls="install-app-auth" aria-expanded="false">Private repository…</button>
+        <div class="app-auth" id="install-app-auth" hidden>
+          <label class="field"><span>Git username</span><input type="text" name="app_username" id="install-app-username" autocomplete="username" placeholder="octocat"></label>
+          <label class="field"><span>Personal access token</span><input type="password" name="app_token" id="install-app-token" autocomplete="new-password" placeholder="ghp_…"></label>
+          <label class="check"><input type="checkbox" name="app_remember" id="install-app-remember"> Remember token for this host</label>
         </div>
         <div class="field">
           <span>Install on sites</span>

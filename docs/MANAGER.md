@@ -123,7 +123,7 @@ sudo systemctl disable --now frappe-manager
 | Page | What you do there |
 |---|---|
 | **Dashboard** (`/`) | Every bench with version, apps, sites, ports, service health and a start/stop control. Live tiles refresh while jobs run. |
-| **New bench** (`/benches/new`) | Pick a key, preset and optional apps; each custom app is checked against its Git remote, and the derived ports preview before you commit. |
+| **New bench** (`/benches/new`) | Pick a key, preset and optional apps; each custom app is checked against its Git remote (private repos ask for a username and token), and the derived ports preview before you commit. |
 | **Presets** (`/presets`) | The verified v13/v14/v15/v16 build matrix plus your custom matrices; add or remove your own build matrix here. |
 | **Bench** (`/benches/<key>`) | Overview, apps, sites, maintenance, backups, logs and credentials for one bench. |
 | **Jobs** (`/jobs`) | All background jobs with status and redacted output. |
@@ -149,6 +149,8 @@ the key/name.
    matrices are created under **Presets** and stored in
    `<root>/manager/presets.json`.
 3. Optionally add apps (`erpnext:v15.129.0`, `https://github.com/org/custom@v1.2`).
+   Private HTTPS repositories also take `username` and `token` fields; the UI
+   asks for them after verification reports `code: "auth_required"`.
 4. Ports are derived from the web port with the standard offsets:
    socketio `+1000`, cache `+5100`, queue `+3100`, db `-4700`,
    file watcher `-1300`.
@@ -187,6 +189,35 @@ The URL is stored so forks are not silently rewritten to
 `github.com/frappe/<name>`. Uninstalling an app runs
 `bench --site <site> uninstall-app <app> --yes`; `frappe` itself cannot be
 removed.
+
+### Private repositories
+
+Both **New bench → Add app** and **Bench → Apps → Fetch and install** verify the
+repository first. When Git reports that the remote is missing or private, the
+form reveals two fields:
+
+| Field | Value |
+|---|---|
+| Git username | The account that owns the token. |
+| Personal access token | A token with read access to the repository (for GitHub, a fine-grained token with **Contents: read**). |
+
+Credentials are only accepted for `https://` URLs. The manager passes them to
+Git through an environment-backed askpass helper, so the token never appears in
+the command line, job log, `manager/jobs/*.json`, the registry, `apps.txt` or the
+checkout's remote URL. Ambient credential hooks inherited from the launching
+shell (VS Code's askpass helper, cached credential stores) are removed for
+manager Git operations; private repositories therefore fail fast and ask instead
+of succeeding invisibly.
+
+Credentials are used for the duration of the job. Tick **Remember token for this
+host** to store them per host in `$FRAPPE_ROOT/.secrets.env` (mode `600`) so a
+later app from the same host can reuse them. Job logs redact the token. Remove a
+saved credential by deleting the matching `GIT_USER_<HOST>` and
+`GIT_TOKEN_<HOST>` lines from that file.
+
+If `apps/<name>` already exists, the manager compares its `upstream`/`origin`
+remote with the requested URL and reports a mismatch rather than pretending a
+fresh fetch happened.
 
 ---
 
@@ -286,6 +317,7 @@ GET  /healthz                                   manager liveness as JSON
 GET  /api/status
 GET  /api/benches
 POST /api/benches
+POST /api/apps/verify
 GET  /api/presets
 POST /api/presets
 POST /api/presets/{key}/delete
@@ -317,6 +349,14 @@ POST /api/jobs/{job_id}/cancel
 
 Most mutating calls return a **job** you then poll. `GET /api/status` is a cheap
 summary suitable for the dashboard tiles.
+
+`POST /api/apps/verify` accepts one app object (`name`, `ref`, `url`,
+`username`, `token`) and returns `{"ok": true, "app": {...}}`. A failed lookup
+returns `{"ok": false, "error": "...", "code": "..."}` where `code` is
+`auth_required` (no credentials supplied), `auth_failed` (credentials rejected)
+or `timeout`. The same app object shape is accepted in `POST /api/benches` and
+`POST /api/benches/{key}/apps/install`; tokens stay in the request and are never
+written to job parameters.
 
 ---
 

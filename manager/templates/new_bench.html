@@ -94,9 +94,21 @@
           </label>
           <button class="btn app-adder-btn" type="button" id="add-custom-app">{{ icon('plus', 15) }} Add app</button>
         </div>
+        <button class="btn btn-ghost btn-sm mt" type="button" id="toggle-custom-app-auth" data-toggle-app-auth="custom-app-auth" aria-controls="custom-app-auth" aria-expanded="false">Private repository…</button>
+        <div class="app-auth" id="custom-app-auth" hidden>
+          <label class="field">
+            <span>Git username</span>
+            <input type="text" id="custom-app-username" autocomplete="username" placeholder="octocat">
+          </label>
+          <label class="field">
+            <span>Personal access token</span>
+            <input type="password" id="custom-app-token" autocomplete="new-password" placeholder="ghp_…">
+          </label>
+          <label class="check"><input type="checkbox" id="custom-app-remember"> Remember token for this host</label>
+        </div>
         <span class="app-status" id="custom-app-status" role="status" aria-live="polite">Type a name and press Add app. The repository and branch are checked before it joins the list above.</span>
       </div>
-      <small class="subtle">Leave the URL blank to use <code>github.com/frappe/&lt;name&gt;</code>. Custom apps are fetched with <code>bench get-app</code>.</small>
+      <small class="subtle">Leave the URL blank to use <code>github.com/frappe/&lt;name&gt;</code>. Private repositories need an https:// URL plus a username and token with read access. Custom apps are fetched with <code>bench get-app</code>.</small>
     </section>
 
     <section class="panel">

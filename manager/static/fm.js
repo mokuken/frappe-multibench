@@ -62,7 +62,10 @@
     }
     if (!response.ok || data.ok === false) {
       const message = data.error || data.detail || `${response.status} ${response.statusText}`;
-      throw new Error(typeof message === "string" ? message : JSON.stringify(message));
+      const error = new Error(typeof message === "string" ? message : JSON.stringify(message));
+      error.code = typeof data.code === "string" ? data.code : "";
+      error.status = response.status;
+      throw error;
     }
     return data;
   }
@@ -429,25 +432,70 @@
     }
   });
 
+  // ------------------------------------------------------------------ git credentials
+  function revealAppAuth(panel, selector) {
+    if (!panel) return;
+    panel.hidden = false;
+    const toggle = document.querySelector(`[aria-controls="${panel.id}"]`);
+    if (toggle) toggle.setAttribute("aria-expanded", "true");
+    const input = selector ? $(selector, panel) : panel.querySelector("input");
+    if (input) setTimeout(() => input.focus(), 30);
+  }
+
+  $$("[data-toggle-app-auth]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const panel = document.getElementById(btn.dataset.toggleAppAuth);
+      if (!panel) return;
+      panel.hidden = !panel.hidden;
+      btn.setAttribute("aria-expanded", panel.hidden ? "false" : "true");
+      if (!panel.hidden) panel.querySelector("input")?.focus();
+    });
+  });
+
   // ------------------------------------------------------------------ install app form
   const appForm = $("[data-app-form]");
+  const installAuth = $("#install-app-auth");
+  const installToken = $("#install-app-token");
   appForm?.addEventListener("submit", async (event) => {
     event.preventDefault();
     const name = appForm.querySelector('[name="app_name"]').value.trim();
     const ref = appForm.querySelector('[name="app_ref"]').value.trim();
     const url = appForm.querySelector('[name="app_url"]').value.trim();
+    const username = appForm.querySelector('[name="app_username"]')?.value.trim() || "";
+    const token = appForm.querySelector('[name="app_token"]')?.value.trim() || "";
+    const remember = Boolean(appForm.querySelector('[name="app_remember"]')?.checked);
     const sites = $$('input[name="sites"]:checked', appForm).map((box) => box.value);
     if (!name) return toast("Missing app name", "Enter the app repository name", "err");
     if (!sites.length) return toast("No sites selected", "Choose at least one site", "err");
-    const spec = { name, ref, url };
+    const spec = { name, ref, url, username, token, remember };
     const submit = appForm.querySelector('[type="submit"]');
     if (submit) submit.disabled = true;
+    const installed = new Set((appForm.dataset.installedApps || "").split(/\s+/).filter(Boolean));
+    if (!installed.has(name)) {
+      try {
+        // Verify first so a private repository asks for credentials instead of
+        // failing later inside a long-running job. An app already checked out in
+        // this bench needs no fetch, so it goes straight to the install step.
+        await request("/api/apps/verify", { method: "POST", json: spec });
+      } catch (err) {
+        if (err.code === "auth_required" || err.code === "auth_failed") {
+          revealAppAuth(installAuth, '[name="app_username"]');
+        }
+        toast("Could not verify the app", err.message, "err");
+        if (submit) submit.disabled = false;
+        return;
+      }
+    }
     try {
       const data = await request(appForm.dataset.appForm, {
         method: "POST",
         json: { apps: [spec], sites },
       });
-      if (data.job) watchJob(data.job, true);
+      if (data.job) {
+        watchJob(data.job, true);
+        if (installToken) installToken.value = "";
+        if (installAuth) installAuth.hidden = true;
+      }
     } catch (err) {
       toast("Could not install", err.message, "err");
     } finally {
@@ -468,6 +516,10 @@
   const customAppName = $("#custom-app-name");
   const customAppRef = $("#custom-app-ref");
   const customAppUrl = $("#custom-app-url");
+  const customAppUsername = $("#custom-app-username");
+  const customAppToken = $("#custom-app-token");
+  const customAppRemember = $("#custom-app-remember");
+  const customAppAuth = $("#custom-app-auth");
   const addCustomAppBtn = $("#add-custom-app");
   const customAppStatus = $("#custom-app-status");
 
@@ -493,7 +545,14 @@
     const apps = presetSpecs().filter((spec) => !customNames.has(spec.split(":", 1)[0].toLowerCase()));
     customApps.forEach((app) => {
       if (app.enabled === false) return;
-      apps.push({ name: app.name, ref: app.ref, url: app.url });
+      apps.push({
+        name: app.name,
+        ref: app.ref,
+        url: app.url,
+        username: app.username || "",
+        token: app.token || "",
+        remember: Boolean(app.remember),
+      });
     });
     return apps;
   }
@@ -558,6 +617,9 @@
     const name = customAppName?.value.trim() || "";
     const ref = customAppRef?.value.trim() || "";
     const url = customAppUrl?.value.trim() || "";
+    const username = customAppUsername?.value.trim() || "";
+    const token = customAppToken?.value.trim() || "";
+    const remember = Boolean(customAppRemember?.checked);
     if (!name && !url) {
       setAppStatus("Enter an app name or paste a Git URL.", "err");
       customAppName?.focus();
@@ -567,14 +629,24 @@
     if (addCustomAppBtn) addCustomAppBtn.disabled = true;
     setAppStatus(`Verifying ${name || url}…`, "pending");
     try {
-      const data = await request("/api/apps/verify", { method: "POST", json: { name, ref, url } });
+      const data = await request("/api/apps/verify", {
+        method: "POST",
+        json: { name, ref, url, username, token, remember },
+      });
       const app = data.app || {};
       if (!app.name) throw new Error("The repository did not return an app name");
       if (appExists(app.name)) {
         setAppStatus(`${app.name} is already in this bench's app list.`, "err");
         return;
       }
-      customApps.push({ name: app.name, ref: app.ref || "", url: app.url || "" });
+      customApps.push({
+        name: app.name,
+        ref: app.ref || "",
+        url: app.url || "",
+        username,
+        token,
+        remember,
+      });
       renderApps();
       setAppStatus(
         `Verified ${app.name}${app.ref ? ` at ${app.ref}` : ""}. Add another app or create the bench.`,
@@ -584,8 +656,14 @@
       if (customAppName) customAppName.value = "";
       if (customAppRef) customAppRef.value = "";
       if (customAppUrl) customAppUrl.value = "";
+      if (customAppToken) customAppToken.value = "";
+      if (customAppRemember) customAppRemember.checked = false;
+      if (customAppAuth) customAppAuth.hidden = true;
       customAppName?.focus();
     } catch (err) {
+      if (err.code === "auth_required" || err.code === "auth_failed") {
+        revealAppAuth(customAppAuth, "#custom-app-username");
+      }
       setAppStatus(err.message, "err");
       toast("App could not be verified", err.message, "err");
     } finally {
@@ -721,7 +799,7 @@
     if (selectedPreset()) applyPreset();
 
     addCustomAppBtn?.addEventListener("click", addCustomApp);
-    [customAppName, customAppRef, customAppUrl].forEach((input) => {
+    [customAppName, customAppRef, customAppUrl, customAppUsername, customAppToken].forEach((input) => {
       input?.addEventListener("keydown", (event) => {
         if (event.key !== "Enter") return;
         event.preventDefault();

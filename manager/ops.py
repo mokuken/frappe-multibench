@@ -10,10 +10,11 @@ import shutil
 import socket
 import subprocess
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
+from urllib.parse import urlsplit
 
 from . import backups
 from .config import PRESETS, REF_RE, Settings, all_presets
@@ -24,6 +25,7 @@ from .services import (
     PrivilegeError,
     bench_argv,
     build_env,
+    clean_git_env,
     helper_available,
     install_services,
     remove_services,
@@ -33,6 +35,16 @@ from .services import (
 )
 
 APP_NAME = "Frappe Manager"
+ASKPASS_SCRIPT = Path(__file__).resolve().with_name("git_askpass.sh")
+
+
+class AppGitError(RegistryError):
+    """A Git lookup failed in a way the UI can explain."""
+
+    def __init__(self, message: str, code: str = "app_error") -> None:
+        super().__init__(message)
+        self.code = code
+
 
 
 def _run(argv: list[str], *, cwd: Path | str | None = None, env: dict[str, str] | None = None, timeout: int = 20) -> subprocess.CompletedProcess[str]:
@@ -311,6 +323,22 @@ worker: bench worker 1>> logs/worker.log 2>> logs/worker.error.log
 # ---------------------------------------------------------------------------
 # Apps
 # ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class AppSpec:
+    """One app to fetch, with optional credentials for a private repository."""
+
+    name: str
+    ref: str = ""
+    url: str = ""
+    username: str = ""
+    token: str = ""
+    remember: bool = False
+
+    @property
+    def label(self) -> str:
+        return f"{self.name}:{self.ref}" if self.ref else self.name
+
+
 def _parse_app_specs(specs: Iterable[str]) -> list[tuple[str, str, str]]:
     """Parse app specs into (name, ref, url).
 
@@ -401,6 +429,121 @@ def _resolve_app_target(name: str, ref: str, url: str) -> tuple[str, str, str]:
     return name, ref, url
 
 
+def _git_host(url: str) -> str:
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return ""
+    return (parsed.hostname or "").lower()
+
+
+def _validate_git_auth(url: str, username: str, token: str) -> None:
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        parsed = None
+    if parsed and (
+        parsed.password
+        or (parsed.username and parsed.scheme.lower() in {"http", "https"})
+    ):
+        raise RegistryError(
+            "Do not put credentials in the Git URL; enter them in the username and token fields"
+        )
+    if not (username or token):
+        return
+    if not url.startswith("https://"):
+        raise RegistryError("Private repository credentials require an https:// Git URL")
+    if token and not username:
+        raise RegistryError("Enter the Git username that owns the access token")
+    if token and (len(token) > 512 or any(ch.isspace() for ch in token)):
+        raise RegistryError("The access token contains invalid whitespace or is too long")
+    if username and len(username) > 120:
+        raise RegistryError("The Git username is too long")
+
+
+def _display_url(url: str) -> str:
+    """Drop any userinfo before a URL reaches a log or an error message."""
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return url
+    if not (parsed.username or parsed.password):
+        return url
+    netloc = parsed.hostname or ""
+    try:
+        if parsed.port:
+            netloc = f"{netloc}:{parsed.port}"
+    except ValueError:
+        pass
+    return parsed._replace(netloc=netloc).geturl()
+
+
+def _git_auth_env(
+    env: dict[str, str],
+    url: str,
+    username: str = "",
+    token: str = "",
+) -> dict[str, str]:
+    """Build a Git child environment that only uses the credentials we pass in.
+
+    Ambient hooks (VS Code's askpass helper, cached credential stores) are
+    stripped. The askpass helper reads the token from the environment, so the
+    token never appears in argv, logs or the repository's remote URL.
+    """
+    host = _git_host(url)
+    base = clean_git_env(dict(env))
+    base["GIT_TERMINAL_PROMPT"] = "0"
+    # An empty helper resets the configured list. Without this, a token in the
+    # user's global git config could silently authenticate instead of ours.
+    base["GIT_CONFIG_COUNT"] = "1"
+    base["GIT_CONFIG_KEY_0"] = "credential.helper"
+    base["GIT_CONFIG_VALUE_0"] = ""
+    if username and token:
+        if not host:
+            raise RegistryError("Cannot apply credentials to this Git URL")
+        try:
+            os.chmod(ASKPASS_SCRIPT, 0o755)
+        except OSError:
+            pass
+        base["GIT_ASKPASS"] = str(ASKPASS_SCRIPT)
+        base["FM_GIT_HOST"] = host
+        base["FM_GIT_USERNAME"] = username
+        base["FM_GIT_PASSWORD"] = token
+    else:
+        # `true` produces no answer, so git fails fast instead of falling back
+        # to an interactive prompt or a desktop credential store.
+        base["GIT_ASKPASS"] = "true"
+    return base
+
+
+def parse_app_item(item: Any) -> AppSpec | None:
+    """Parse one API app entry (string or object) and keep its credentials."""
+    if isinstance(item, dict):
+        name = str(item.get("name") or "").strip()
+        ref = str(item.get("ref") or "").strip()
+        url = str(item.get("url") or "").strip()
+        username = str(item.get("username") or "").strip()
+        token = str(item.get("token") or "").strip()
+        remember = bool(item.get("remember", False))
+        if not (name or url):
+            return None
+        name, ref, url = _resolve_app_target(name, ref, url)
+        _validate_git_auth(url, username, token)
+        return AppSpec(name, ref, url, username, token, remember)
+    parsed = _parse_app_specs([str(item)])
+    return AppSpec(*parsed[0]) if parsed else None
+
+
+def resolve_app_credentials(secrets: Secrets, spec: AppSpec) -> tuple[str, str]:
+    """Use an explicit token, or a saved one for the same host and username."""
+    username, token = spec.username, spec.token
+    if username and not token:
+        saved = secrets.git_credential(_git_host(spec.url), username)
+        if saved:
+            return saved
+    return username, token
+
+
 def _short_ref(full_ref: str) -> str:
     for prefix in ("refs/heads/", "refs/tags/"):
         if full_ref.startswith(prefix):
@@ -408,34 +551,48 @@ def _short_ref(full_ref: str) -> str:
     return full_ref
 
 
-def verify_app(name: str, ref: str = "", url: str = "", timeout: int = 20) -> dict[str, Any]:
+def verify_app(
+    name: str,
+    ref: str = "",
+    url: str = "",
+    username: str = "",
+    token: str = "",
+    timeout: int = 20,
+) -> dict[str, Any]:
     """Check that an app repository and its requested branch/tag exist.
 
     Uses `git ls-remote` so GitHub, GitLab, self-hosted servers and SSH remotes
     all follow the same path as `bench get-app`. Prompts are disabled so a
-    private or mistyped remote fails instead of hanging the UI.
+    private or mistyped remote fails instead of hanging the UI. Credentials, when
+    supplied, flow through an environment-backed askpass helper.
     """
     name, ref, url = _resolve_app_target(name, ref, url)
-    env = os.environ.copy()
-    env.update(
-        {
-            "GIT_TERMINAL_PROMPT": "0",
-            "GIT_ASKPASS": "true",
-            "SSH_ASKPASS": "true",
-            "GIT_LFS_SKIP_SMUDGE": "1",
-        }
-    )
+    _validate_git_auth(url, username, token)
+    env = _git_auth_env(os.environ.copy(), url, username, token)
+    env["GIT_LFS_SKIP_SMUDGE"] = "1"
     try:
         result = _run(["git", "ls-remote", "--symref", url], env=env, timeout=timeout)
     except FileNotFoundError:
         raise RegistryError("git is not installed on the manager host")
     except subprocess.TimeoutExpired:
-        raise RegistryError(f"Timed out checking {url}. The repository may be private or unreachable.")
+        raise AppGitError(
+            f"Timed out checking {_display_url(url)}. The repository may be private, unreachable or very slow.",
+            "timeout",
+        )
     if result.returncode != 0:
         detail = (result.stderr or "").strip().splitlines()
         reason = detail[-1] if detail else f"git exited with status {result.returncode}"
-        hint = " The repository may be private, or the app name may be wrong." if "auth" in reason.lower() else ""
-        raise RegistryError(f"App repository not found: {url} ({reason}){hint}")
+        if username and token:
+            raise AppGitError(
+                f"Authentication failed for {_display_url(url)} ({reason}). Check the username and token, "
+                "and make sure the token can read this repository.",
+                "auth_failed",
+            )
+        raise AppGitError(
+            f"App repository not found or private: {_display_url(url)} ({reason}). "
+            "If it is private, enter a username and personal access token.",
+            "auth_required",
+        )
 
     refs: set[str] = set()
     default_branch = ""
@@ -527,13 +684,31 @@ def apply_hrms_patch(ctx: JobContext, settings: Settings, record: BenchRecord) -
     )
 
 
+def _normalize_remote(url: str) -> str:
+    value = url.strip().rstrip("/")
+    if value.endswith(".git"):
+        value = value[:-4]
+    return value.lower()
+
+
+def _checkout_remote(app_dir: Path) -> str:
+    for remote in ("upstream", "origin"):
+        try:
+            result = _run(["git", "remote", "get-url", remote], cwd=app_dir, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout.strip()
+    return ""
+
+
 def install_apps(
     ctx: JobContext,
     settings: Settings,
     registry: Registry,
     secrets: Secrets,
     record: BenchRecord,
-    apps: list[tuple[str, str, str]],
+    apps: list[AppSpec],
     sites: list[str],
 ) -> dict[str, Any]:
     env = build_env(settings, record)
@@ -547,25 +722,42 @@ def install_apps(
             raise RegistryError(f"Unknown site: {site}")
 
     installed: list[str] = []
-    for app, ref, url in apps:
+    for spec in apps:
+        app, ref, url = spec.name, spec.ref, spec.url
+        repository = _app_url(app, url)
+        username, token = resolve_app_credentials(secrets, spec)
+        if token:
+            ctx.redactor.add(token)
+        git_env = _git_auth_env(env, repository, username, token)
         app_dir = bench_dir / "apps" / app
         if not app_dir.is_dir():
             if not ref:
                 ref = _default_ref(record.preset, app, presets)
-            argv = ["get-app", _app_url(app, url)]
+            argv = ["get-app", repository]
             if ref:
                 argv += ["--branch", ref]
             if app == "hrms" and _major(record.frappe_version) == "15":
                 argv.append("--skip-assets")
             ctx.step(f"Fetching {app}" + (f" @ {ref}" if ref else ""))
-            ctx.command(bench_argv(settings, record, *argv), cwd=record.dir, env=env, timeout=3600)
+            ctx.command(bench_argv(settings, record, *argv), cwd=record.dir, env=git_env, timeout=3600)
         else:
+            remote = _checkout_remote(app_dir)
+            if remote and _normalize_remote(remote) != _normalize_remote(repository):
+                raise RegistryError(
+                    f"{app} already exists in this bench but points to {_display_url(remote)}, "
+                    f"not {_display_url(repository)}. Remove the existing checkout before switching repositories."
+                )
             ref_info = ""
             try:
                 ref_info = _run(["git", "describe", "--tags", "--always"], cwd=app_dir).stdout.strip()
             except Exception:  # noqa: BLE001
                 pass
             ctx.log(f"{app} already present" + (f" ({ref_info})" if ref_info else ""), "ok")
+
+        if spec.remember and username and token:
+            secrets.set_git_credential(_git_host(repository), username, token)
+            ctx.redactor.add(token)
+            ctx.log(f"Saved Git credentials for {_git_host(repository)}", "ok")
 
         if app == "hrms" and _major(record.frappe_version) == "15":
             apply_hrms_patch(ctx, settings, record)
@@ -607,7 +799,7 @@ class CreateRequest:
     node: str
     mariadb: str
     ports: dict[str, int]
-    apps: list[tuple[str, str, str]]
+    apps: list[AppSpec]
     admin_password: str
     notes: str
 
@@ -654,22 +846,19 @@ def parse_create_request(registry: Registry, data: dict[str, Any]) -> CreateRequ
         raw_apps = raw_apps.replace(",", " ").split()
     if not isinstance(raw_apps, (list, tuple)):
         raise RegistryError("Invalid app list")
-    specs: list[tuple[str, str, str]] = []
+    specs: list[AppSpec] = []
     for item in raw_apps:
-        if isinstance(item, dict):
-            name = str(item.get("name") or "").strip()
-            ref = str(item.get("ref") or "").strip()
-            url = str(item.get("url") or "").strip()
-            if name or url:
-                specs.append(_resolve_app_target(name, ref, url))
-        else:
-            specs.extend(_parse_app_specs([str(item)]))
-    app_specs = list(dict.fromkeys(specs))
-    apps = []
-    for name, ref, url in app_specs:
-        if name == "frappe":
+        spec = parse_app_item(item)
+        if spec:
+            specs.append(spec)
+    deduped: dict[tuple[str, str, str], AppSpec] = {}
+    for spec in specs:
+        deduped[(spec.name, spec.ref, spec.url)] = spec
+    apps: list[AppSpec] = []
+    for spec in deduped.values():
+        if spec.name == "frappe":
             continue
-        apps.append((name, ref or _default_ref(preset_key, name, presets), url))
+        apps.append(replace(spec, ref=spec.ref or _default_ref(preset_key, spec.name, presets)))
 
     admin_password = str(data.get("admin_password") or "").strip()
     if admin_password and len(admin_password) < 8:

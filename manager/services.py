@@ -22,6 +22,29 @@ PRIV_CACHE_SECONDS = 20.0
 _priv_lock = threading.Lock()
 _priv_cache: dict[str, tuple[float, bool, str]] = {}
 
+# Git credentials inherited from the launching shell (VS Code's askpass helper,
+# credential cache variables, one-shot config entries) must never silently
+# authenticate a background job. Git operations opt back in through an explicit
+# askpass helper built in ops.py.
+GIT_ENV_KEYS = {
+    "GIT_ASKPASS",
+    "SSH_ASKPASS",
+    "SSH_ASKPASS_REQUIRE",
+    "VSCODE_GIT_IPC_HANDLE",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_CONFIG_COUNT",
+    "GIT_TERMINAL_PROMPT",
+}
+GIT_ENV_PREFIXES = ("VSCODE_GIT_ASKPASS", "GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")
+
+
+def clean_git_env(env: dict[str, str]) -> dict[str, str]:
+    """Remove ambient Git/GUI credential hooks from a child environment."""
+    for key in list(env):
+        if key in GIT_ENV_KEYS or key.startswith(GIT_ENV_PREFIXES):
+            env.pop(key, None)
+    return env
+
 
 class PrivilegeError(RuntimeError):
     pass
@@ -274,7 +297,7 @@ def build_env(settings: Settings, record: BenchRecord) -> dict[str, str]:
     env["FRAPPE_ROOT"] = str(settings.root)
     env["UV_FIND_LINKS"] = str(settings.uv_find_links)
     env.setdefault("LANG", "C.UTF-8")
-    return env
+    return clean_git_env(env)
 
 
 def bench_cli_path(settings: Settings) -> str:

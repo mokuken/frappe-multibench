@@ -1161,6 +1161,22 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
 .app-adder-btn { height: 32px; }
 .app-adder .app-status { display: block; margin-top: 8px; }
 .app-adder + .subtle { display: block; margin-top: 12px; }
+.app-auth {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  align-items: end;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.app-auth[hidden] { display: none; }
+.app-auth .check { align-self: center; }
+@media (max-width: 720px) {
+  .app-auth { grid-template-columns: 1fr; }
+}
 .app-status { font-family: var(--mono); font-size: 9.5px; line-height: 1.45; color: var(--faint); }
 .app-status.pending { color: var(--warn); }
 .app-status.ok { color: var(--ok); }
