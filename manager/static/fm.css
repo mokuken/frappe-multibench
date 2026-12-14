@@ -623,6 +623,9 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
 .bench-next.bad { border-left-color: var(--bad); background: var(--bad-tint); color: var(--bad); }
 .bench-next.warn { border-left-color: var(--warn); background: var(--warn-tint); color: var(--warn); }
 .bench-next.idle { border-left-color: var(--faint); color: var(--muted); }
+/* Author display wins over the browser's [hidden] rule, so live toggles need
+   an explicit reset for elements that set display themselves. */
+.btn[hidden], .bench-next[hidden] { display: none; }
 /* Grid rows stretch every card to the tallest one. Pinning the footer to the
    bottom keeps Manage / Start / Open on one line whether or not the card
    carries a next-step note, with no dead space below the buttons. */

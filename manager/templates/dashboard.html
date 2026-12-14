@@ -18,12 +18,12 @@
   </article>
   <article class="summary-card">
     <span class="summary-icon lime">{{ icon('activity') }}</span>
-    <div><strong>{{ summary.healthy }}<em>/{{ summary.benches }}</em></strong><span>Services healthy</span></div>
+    <div><strong data-summary-healthy>{{ summary.healthy }}<em>/{{ summary.benches }}</em></strong><span>Services healthy</span></div>
     <small>MariaDB database and Redis cache</small>
   </article>
   <article class="summary-card">
     <span class="summary-icon violet">{{ icon('play') }}</span>
-    <div><strong>{{ summary.running }}</strong><span>Stacks running</span></div>
+    <div><strong data-summary-running>{{ summary.running }}</strong><span>Stacks running</span></div>
     <small>Web, Socket.IO, worker and scheduler</small>
   </article>
 </section>
@@ -67,11 +67,11 @@
     <div class="bench-services">
       {% for role, label in [('db','MariaDB'), ('cache','Redis cache'), ('queue','Redis queue')] %}
       {% set unit = st.units[role] %}
-      <span class="service {{ 'ok' if unit.active == 'active' else 'bad' }}" title="{{ unit.unit }} · {{ unit.enabled }} · port {{ b.ports[role] }}">
+      <span class="service {{ 'ok' if unit.active == 'active' else 'bad' }}" data-service-role="{{ role }}" title="{{ unit.unit }} · {{ unit.enabled }} · port {{ b.ports[role] }}">
         <span class="dot"></span>{{ label }}<em class="service-port">{{ b.ports[role] }}</em>
       </span>
       {% endfor %}
-      <span class="service {{ 'ok' if st.web_open else 'bad' }}" title="Web · port {{ b.ports.web }}">
+      <span class="service {{ 'ok' if st.web_open else 'bad' }}" data-service-role="web" title="Web · port {{ b.ports.web }}">
         <span class="dot"></span>Web<em class="service-port">{{ b.ports.web }}</em>
       </span>
     </div>
@@ -90,27 +90,19 @@
       <span class="chip chip-link">{{ b.site_count }} site{{ '' if b.site_count == 1 else 's' }}</span>
     </div>
 
-    {% if not (running and st.web_open and healthy) %}
-    <small class="bench-next {{ 'bad' if not healthy else ('warn' if running else 'idle') }}">
+    <small class="bench-next {{ 'bad' if not healthy else ('warn' if running else 'idle') }}" data-bench-next {% if running and st.web_open and healthy %}hidden{% endif %}>
       {% if not healthy %}A database or cache service is down. Open the bench and restart the database + cache.
       {% elif not running %}Stopped. Start the stack to bring the site back.
-      {% else %}Stack running, web port not answering. Check the Logs tab on the bench.{% endif %}
+      {% elif not st.web_open %}Stack running, web port not answering. Check the Logs tab on the bench.{% endif %}
     </small>
-    {% endif %}
 
     <div class="bench-card-foot">
       <a class="btn btn-ghost btn-sm" href="/benches/{{ b.key }}">Manage {{ icon('chevron-right', 14) }}</a>
       <div class="btn-row">
-        {% if running %}
-        <button class="btn btn-ghost btn-sm" type="button" data-api="/api/benches/{{ b.key }}/stack/stop" data-body='{}' data-reload="1">{{ icon('stop', 14) }} Stop</button>
-        {% else %}
-        <button class="btn btn-ghost btn-sm" type="button" data-api="/api/benches/{{ b.key }}/stack/start" data-body='{}' data-reload="1">{{ icon('play', 14) }} Start</button>
-        {% endif %}
-        {% if st.web_open %}
-        <a class="btn btn-primary btn-sm" href="{{ b.web_url }}" target="_blank" rel="noreferrer">{{ icon('external', 14) }} Open</a>
-        {% else %}
-        <button class="btn btn-ghost btn-sm" type="button" disabled title="Start the stack to open the site">{{ icon('external', 14) }} Site down</button>
-        {% endif %}
+        <button class="btn btn-ghost btn-sm" type="button" data-live-stack data-stack-start data-api="/api/benches/{{ b.key }}/stack/start" data-body='{}' {% if running %}hidden{% endif %}>{{ icon('play', 14) }} Start</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-live-stack data-stack-stop data-api="/api/benches/{{ b.key }}/stack/stop" data-body='{}' {% if not running %}hidden{% endif %}>{{ icon('stop', 14) }} Stop</button>
+        <a class="btn btn-primary btn-sm" href="{{ b.web_url }}" target="_blank" rel="noreferrer" data-open-link {% if not st.web_open %}hidden{% endif %}>{{ icon('external', 14) }} Open</a>
+        <button class="btn btn-ghost btn-sm" type="button" disabled title="Start the stack to open the site" data-site-down {% if st.web_open %}hidden{% endif %}>{{ icon('external', 14) }} Site down</button>
       </div>
     </div>
   </article>

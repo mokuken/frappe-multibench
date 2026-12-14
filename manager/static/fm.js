@@ -302,6 +302,7 @@
   });
 
   // ------------------------------------------------------------------ simple API buttons
+  let liveEpoch = 0;
   $$("[data-api]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const url = btn.dataset.api;
@@ -315,11 +316,23 @@
           body = {};
         }
       }
+      if (btn.hasAttribute("data-live-stack")) liveEpoch += 1;
       btn.disabled = true;
       try {
         const data = await request(url, { method: "POST", json: body });
         if (data.job) watchJob(data.job, Boolean(btn.dataset.reload));
-        else if (btn.dataset.reload) {
+        else if (btn.hasAttribute("data-live-stack") && data.status) {
+          // Stack start/stop returns the new state synchronously. Paint it at
+          // once, then let the live poll pick up the ports that open a moment
+          // later (the web server is not listening the instant start returns).
+          liveEpoch += 1;
+          applyLiveBenchStatus({ key: data.status.key, status: data.status });
+          refreshLiveStatus();
+          if (data.action === "start" || data.action === "restart") {
+            setTimeout(refreshLiveStatus, 900);
+            setTimeout(refreshLiveStatus, 2000);
+          }
+        } else if (btn.dataset.reload) {
           toast("Done", "Reloading…", "ok");
           setTimeout(() => location.reload(), 600);
         } else toast("Done", url, "ok");
@@ -1141,27 +1154,167 @@
     }
   });
 
-  // ------------------------------------------------------------------ live bench tiles
+  // ------------------------------------------------------------------ live status
   const liveCards = $$("[data-live-bench]");
-  if (liveCards.length) {
-    const refreshTiles = async () => {
-      if (document.hidden) return;
-      try {
-        const data = await request("/api/status");
-        (data.benches || []).forEach((bench) => {
-          const pill = $(`[data-bench-state="${CSS.escape(bench.key)}"]`);
-          if (!pill) return;
-          const running = Boolean(bench.status && bench.status.stack && bench.status.stack.running);
-          pill.className = `state-pill ${running ? "ok" : "idle"}`;
-          const label = $("[data-bench-state-label]", pill);
-          if (label) label.textContent = running ? "stack running" : "stack stopped";
-          const card = pill.closest("[data-live-bench]");
-          if (card) card.classList.toggle("is-running", running);
-        });
-      } catch (_) {
-        /* keep the server-rendered state on transient errors */
+  const liveBenchPage = $("[data-live-bench-page]");
+  const hasLiveStatus = liveCards.length > 0 || Boolean(liveBenchPage);
+
+  function unitActive(unit) {
+    return Boolean(unit && unit.active === "active");
+  }
+
+  function serviceOk(st, role) {
+    if (role === "web") return Boolean(st.web_open);
+    return unitActive((st.units || {})[role]);
+  }
+
+  function toggleStackButtons(root, running) {
+    const start = $("[data-stack-start]", root);
+    const stop = $("[data-stack-stop]", root);
+    const restart = $("[data-restart-stack]", root);
+    if (start) start.hidden = running;
+    if (stop) stop.hidden = !running;
+    if (restart) restart.hidden = !running;
+  }
+
+  function applyLiveBenchStatus(bench) {
+    if (!bench || !bench.key) return;
+    const st = bench.status || {};
+    const stack = st.stack || {};
+    const running = Boolean(stack.running);
+    const web = Boolean(st.web_open);
+    const healthy = Boolean(st.services_ok);
+
+    // Dashboard tiles
+    const card = $(`[data-live-bench="${CSS.escape(bench.key)}"]`);
+    if (card) {
+      card.classList.toggle("is-running", running);
+      const pill = $("[data-bench-state]", card);
+      if (pill) {
+        pill.className = `state-pill ${running ? "ok" : "idle"}`;
+        const label = $("[data-bench-state-label]", pill);
+        if (label) label.textContent = running ? "stack running" : "stack stopped";
       }
+      ["db", "cache", "queue", "web"].forEach((role) => {
+        const service = $(`[data-service-role="${role}"]`, card);
+        if (!service) return;
+        const ok = serviceOk(st, role);
+        service.classList.toggle("ok", ok);
+        service.classList.toggle("bad", !ok);
+      });
+      toggleStackButtons(card, running);
+      const openLink = $("[data-open-link]", card);
+      const siteDown = $("[data-site-down]", card);
+      if (openLink) openLink.hidden = !web;
+      if (siteDown) siteDown.hidden = web;
+      const next = $("[data-bench-next]", card);
+      if (next) {
+        let kind = "idle";
+        let text = "";
+        if (!healthy) {
+          kind = "bad";
+          text = "A database or cache service is down. Open the bench and restart the database + cache.";
+        } else if (!running) {
+          text = "Stopped. Start the stack to bring the site back.";
+        } else if (!web) {
+          kind = "warn";
+          text = "Stack running, web port not answering. Check the Logs tab on the bench.";
+        }
+        next.className = `bench-next ${kind}`;
+        next.textContent = text;
+        next.hidden = !text;
+      }
+    }
+
+    // Single-bench page hero and probes
+    if (!liveBenchPage || liveBenchPage.dataset.liveBenchPage !== bench.key) return;
+
+    const hero = $("[data-page-bench-hero]", liveBenchPage);
+    if (hero) hero.classList.toggle("is-running", running);
+    const pill = $("[data-page-bench-state]", liveBenchPage);
+    if (pill) {
+      pill.className = `state-pill ${running ? "ok" : "idle"}`;
+      const label = $("[data-page-bench-state-label]", pill);
+      if (label) label.textContent = running ? "stack running" : "stack stopped";
+    }
+    const webLink = $("[data-page-web-link]", liveBenchPage);
+    const webOff = $("[data-page-web-off]", liveBenchPage);
+    if (webLink) webLink.hidden = !web;
+    if (webOff) webOff.hidden = web;
+    toggleStackButtons(liveBenchPage, running);
+
+    $$("[data-health-role]", liveBenchPage).forEach((cell) => {
+      const role = cell.dataset.healthRole;
+      let ok;
+      let idle = false;
+      if (role === "stack") {
+        ok = running;
+        idle = !running;
+      } else if (role === "db_open") ok = Boolean(st.db_open);
+      else if (role === "web_open") ok = web;
+      else ok = unitActive((st.units || {})[role]);
+      cell.classList.toggle("ok", ok);
+      cell.classList.toggle("bad", !ok && !idle);
+      cell.classList.toggle("idle", idle);
+      const detail = $("[data-health-detail]", cell);
+      if (!detail) return;
+      if (role === "stack") detail.textContent = running ? `pid ${stack.pid}` : "not running";
+      else if (["db", "cache", "queue"].includes(role)) {
+        const unit = (st.units || {})[role] || {};
+        detail.textContent = `${unit.active || "unknown"} · ${unit.enabled || "unknown"}`;
+      }
+    });
+
+    const checks = {
+      redis_cache: { ok: Boolean(st.redis_cache), yes: "PONG", no: "no reply" },
+      redis_queue: { ok: Boolean(st.redis_queue), yes: "PONG", no: "no reply" },
+      socketio_open: { ok: Boolean(st.socketio_open), yes: "open", no: "closed" },
     };
-    setInterval(refreshTiles, 8000);
+    $$("[data-health-check]", liveBenchPage).forEach((row) => {
+      const state = checks[row.dataset.healthCheck];
+      if (!state) return;
+      row.classList.toggle("pass", state.ok);
+      row.classList.toggle("fail", !state.ok);
+      const label = $("[data-health-check-label]", row);
+      if (label) label.textContent = state.ok ? state.yes : state.no;
+    });
+
+    $$("[data-site-name]", liveBenchPage).forEach((row) => {
+      const link = $("[data-site-link]", row);
+      const offline = $("[data-site-offline]", row);
+      if (link) link.hidden = !web;
+      if (offline) offline.hidden = web;
+    });
+  }
+
+  function applyLiveSummary(summary) {
+    if (!summary) return;
+    const running = $("[data-summary-running]");
+    if (running) running.textContent = String(summary.running ?? 0);
+    const healthy = $("[data-summary-healthy]");
+    if (healthy) healthy.innerHTML = `${Number(summary.healthy) || 0}<em>/${Number(summary.benches) || 0}</em>`;
+  }
+
+  async function refreshLiveStatus() {
+    if (document.hidden) return;
+    const epoch = liveEpoch;
+    try {
+      const data = await request("/api/status");
+      // A stack action may have repainted the page while this request was in
+      // flight. Drop that older answer rather than flicker back to stale state.
+      if (epoch !== liveEpoch) return;
+      (data.benches || []).forEach(applyLiveBenchStatus);
+      applyLiveSummary(data.summary);
+    } catch (_) {
+      /* keep the server-rendered state on transient errors */
+    }
+  }
+
+  if (hasLiveStatus) {
+    refreshLiveStatus();
+    setInterval(refreshLiveStatus, 2500);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshLiveStatus();
+    });
   }
 })();

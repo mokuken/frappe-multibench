@@ -147,6 +147,26 @@ def read_stack(settings: Settings, key: str) -> dict[str, Any]:
 def _pid_alive(pid: int) -> bool:
     if pid <= 0:
         return False
+    # Reap a child that has already exited. A dead child stays a zombie until
+    # someone waits on it, and killpg(pid, 0) still succeeds for zombies, so a
+    # stopped stack would keep reporting "running" (and every stop would wait
+    # for the full timeout) until the manager process exited.
+    try:
+        if os.waitpid(pid, os.WNOHANG)[0] == pid:
+            return False
+    except ChildProcessError:
+        # Not our child (for example a stack left over from an earlier manager
+        # process). Fall through to the process-group probe.
+        pass
+    except OSError:
+        pass
+    # Catch zombies that are not our direct children as well.
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8", errors="replace")
+        if stat.rpartition(")")[2].split()[0] == "Z":
+            return False
+    except (OSError, IndexError):
+        pass
     try:
         os.killpg(pid, 0)
         return True

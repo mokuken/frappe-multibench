@@ -10,7 +10,9 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -32,6 +34,7 @@ from manager.ops import _parse_app_specs, _resolve_app_target, parse_create_requ
 from manager.registry import BenchRecord, Registry, RegistryError, slugify_key
 from manager.runner import Redactor, SECRET_ARG_RE
 from manager.secrets import Secrets, SecretsError
+from manager.services import _pid_alive
 
 
 def make_settings(root: Path) -> Settings:
@@ -198,6 +201,41 @@ class PortTests(unittest.TestCase):
         self.assertEqual(ports["queue"], 11200)
         self.assertEqual(ports["db"], 3400)
         self.assertEqual(ports["file_watcher"], 6800)
+
+
+@unittest.skipUnless(Path("/proc").is_dir(), "needs Linux /proc")
+class StackProcessTests(unittest.TestCase):
+    def test_live_child_is_alive(self):
+        proc = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(30)"],
+            start_new_session=True,
+        )
+        try:
+            self.assertTrue(_pid_alive(proc.pid))
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
+
+    def test_exited_child_is_not_alive(self):
+        # A stopped stack becomes a zombie until it is reaped. killpg(pid, 0)
+        # still succeeds for zombies, so _pid_alive must treat it as dead.
+        proc = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
+        try:
+            deadline = time.monotonic() + 10
+            became_zombie = False
+            while time.monotonic() < deadline:
+                try:
+                    stat = Path(f"/proc/{proc.pid}/stat").read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    break
+                if stat.rpartition(")")[2].split()[0] == "Z":
+                    became_zombie = True
+                    break
+                time.sleep(0.02)
+            self.assertTrue(became_zombie, "child did not become a zombie")
+            self.assertFalse(_pid_alive(proc.pid))
+        finally:
+            proc.wait(timeout=5)
 
 
 class RegistryTests(unittest.TestCase):

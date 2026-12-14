@@ -7,36 +7,30 @@
 {% block page_title %}{{ b.key }}<span class="title-fade">-bench</span>{% endblock %}
 
 {% block content %}
-<div class="bench-page" data-bench-key="{{ b.key }}" data-bench-site="{{ b.site }}">
+<div class="bench-page" data-bench-key="{{ b.key }}" data-bench-site="{{ b.site }}" data-live-bench-page="{{ b.key }}">
   <p class="page-intro">This page controls one bench. Start the stack to bring its site online; use the tabs to manage sites, apps, backups, logs and maintenance.</p>
-  <div class="bench-hero {{ 'is-running' if st.stack.running else '' }}">
+  <div class="bench-hero {{ 'is-running' if st.stack.running else '' }}" data-page-bench-hero>
     <div class="hero-main">
       <div class="hero-badges">
         <span class="badge badge-version">{{ b.frappe_ref or ('Frappe ' + b.frappe_version) }}</span>
         {% if b.preset %}<span class="badge">{{ b.preset }}</span>{% endif %}
-        <span class="state-pill {{ 'ok' if st.stack.running else 'idle' }}">
-          <span class="dot"></span>{{ 'stack running' if st.stack.running else 'stack stopped' }}
+        <span class="state-pill {{ 'ok' if st.stack.running else 'idle' }}" data-page-bench-state>
+          <span class="dot"></span><span data-page-bench-state-label>{{ 'stack running' if st.stack.running else 'stack stopped' }}</span>
         </span>
         {% if b.missing %}<span class="badge badge-danger">missing data</span>{% endif %}
       </div>
       <div class="hero-url">
         <span>{{ icon('site', 15) }}</span>
-        {% if st.web_open %}
-        <a href="{{ b.web_url }}" target="_blank" rel="noreferrer" title="Open {{ b.site }}">{{ b.site }}:{{ b.ports.web }}</a>
-        {% else %}
-        <span class="hero-url-off" title="Start the stack to open the site">{{ b.site }}:{{ b.ports.web }} · offline</span>
-        {% endif %}
+        <a href="{{ b.web_url }}" target="_blank" rel="noreferrer" title="Open {{ b.site }}" data-page-web-link {% if not st.web_open %}hidden{% endif %}>{{ b.site }}:{{ b.ports.web }}</a>
+        <span class="hero-url-off" data-page-web-off {% if st.web_open %}hidden{% endif %} title="Start the stack to open the site">{{ b.site }}:{{ b.ports.web }} · offline</span>
         <span class="mono subtle">{{ b.frappe_version }}</span>
       </div>
       <p class="hero-note">{{ b.notes or 'Isolated Frappe stack with its own database, cache, queue, Python and Node runtime.' }}</p>
     </div>
     <div class="hero-actions">
-      {% if st.stack.running %}
-      <button class="btn btn-ghost" type="button" data-api="/api/benches/{{ b.key }}/stack/restart" data-body='{}' data-reload="1">{{ icon('rotate', 16) }} Restart stack</button>
-      <button class="btn btn-danger-ghost" type="button" data-api="/api/benches/{{ b.key }}/stack/stop" data-body='{}' data-reload="1">{{ icon('stop', 16) }} Stop stack</button>
-      {% else %}
-      <button class="btn btn-primary" type="button" data-api="/api/benches/{{ b.key }}/stack/start" data-body='{}' data-reload="1">{{ icon('play', 16) }} Start stack</button>
-      {% endif %}
+      <button class="btn btn-primary" type="button" data-live-stack data-stack-start data-api="/api/benches/{{ b.key }}/stack/start" data-body='{}' {% if st.stack.running %}hidden{% endif %}>{{ icon('play', 16) }} Start stack</button>
+      <button class="btn btn-danger-ghost" type="button" data-live-stack data-stack-stop data-api="/api/benches/{{ b.key }}/stack/stop" data-body='{}' {% if not st.stack.running %}hidden{% endif %}>{{ icon('stop', 16) }} Stop stack</button>
+      <button class="btn btn-ghost" type="button" data-live-stack data-restart-stack data-api="/api/benches/{{ b.key }}/stack/restart" data-body='{}' {% if not st.stack.running %}hidden{% endif %}>{{ icon('rotate', 16) }} Restart stack</button>
       <button class="btn btn-ghost" type="button" data-api="/api/benches/{{ b.key }}/services/restart" data-body='{}' data-reload="1">{{ icon('bolt', 16) }} Restart database + cache</button>
     </div>
   </div>
@@ -44,25 +38,25 @@
   <div class="health-strip">
     {% for role, label in [('db','MariaDB'), ('cache','Redis cache'), ('queue','Redis queue')] %}
     {% set unit = st.units[role] %}
-    <div class="health-cell {{ 'ok' if unit.active == 'active' else 'bad' }}">
+    <div class="health-cell {{ 'ok' if unit.active == 'active' else 'bad' }}" data-health-role="{{ role }}">
       <span class="health-icon">{{ icon('database' if role == 'db' else ('bolt' if role == 'cache' else 'queue'), 18) }}</span>
-      <div><strong>{{ label }}</strong><span>{{ unit.active }} · {{ unit.enabled }}</span></div>
+      <div><strong>{{ label }}</strong><span data-health-detail>{{ unit.active }} · {{ unit.enabled }}</span></div>
       <span class="dot"></span>
     </div>
     {% endfor %}
-    <div class="health-cell {{ 'ok' if st.db_open else 'bad' }}">
+    <div class="health-cell {{ 'ok' if st.db_open else 'bad' }}" data-health-role="db_open">
       <span class="health-icon">{{ icon('link', 18) }}</span>
       <div><strong>Database port</strong><span>{{ '127.0.0.1:' ~ b.ports.db }}</span></div>
       <span class="dot"></span>
     </div>
-    <div class="health-cell {{ 'ok' if st.web_open else 'bad' }}">
+    <div class="health-cell {{ 'ok' if st.web_open else 'bad' }}" data-health-role="web_open">
       <span class="health-icon">{{ icon('external', 18) }}</span>
       <div><strong>Web port</strong><span>{{ '127.0.0.1:' ~ b.ports.web }}</span></div>
       <span class="dot"></span>
     </div>
-    <div class="health-cell {{ 'ok' if st.stack.running else 'idle' }}">
+    <div class="health-cell {{ 'ok' if st.stack.running else 'idle' }}" data-health-role="stack">
       <span class="health-icon">{{ icon('activity', 18) }}</span>
-      <div><strong>App stack</strong><span>{{ 'pid ' ~ st.stack.pid if st.stack.running else 'not running' }}</span></div>
+      <div><strong>App stack</strong><span data-health-detail>{{ 'pid ' ~ st.stack.pid if st.stack.running else 'not running' }}</span></div>
       <span class="dot"></span>
     </div>
   </div>
@@ -93,9 +87,9 @@
       <div class="panel">
         <div class="panel-head"><div><span class="kicker">Health</span><h2>Checks</h2></div></div>
         <div class="check-list">
-          <div class="{{ 'pass' if st.redis_cache else 'fail' }}"><span class="dot"></span><span>Redis cache PING</span><strong>{{ 'PONG' if st.redis_cache else 'no reply' }}</strong></div>
-          <div class="{{ 'pass' if st.redis_queue else 'fail' }}"><span class="dot"></span><span>Redis queue PING</span><strong>{{ 'PONG' if st.redis_queue else 'no reply' }}</strong></div>
-          <div class="{{ 'pass' if st.socketio_open else 'fail' }}"><span class="dot"></span><span>Socket.IO port</span><strong>{{ 'open' if st.socketio_open else 'closed' }}</strong></div>
+          <div class="{{ 'pass' if st.redis_cache else 'fail' }}" data-health-check="redis_cache"><span class="dot"></span><span>Redis cache PING</span><strong data-health-check-label>{{ 'PONG' if st.redis_cache else 'no reply' }}</strong></div>
+          <div class="{{ 'pass' if st.redis_queue else 'fail' }}" data-health-check="redis_queue"><span class="dot"></span><span>Redis queue PING</span><strong data-health-check-label>{{ 'PONG' if st.redis_queue else 'no reply' }}</strong></div>
+          <div class="{{ 'pass' if st.socketio_open else 'fail' }}" data-health-check="socketio_open"><span class="dot"></span><span>Socket.IO port</span><strong data-health-check-label>{{ 'open' if st.socketio_open else 'closed' }}</strong></div>
         </div>
       </div>
     </div>
@@ -128,7 +122,7 @@
             {% for site in b.sites %}
             <tr data-site-name="{{ site.name }}">
               <td>
-                <div class="cell-title">{% if st.web_open %}<a href="http://{{ site.name }}:{{ b.ports.web }}" target="_blank" rel="noreferrer">{{ site.name }}</a>{% else %}<span title="Start the stack to open this site">{{ site.name }}</span>{% endif %}{% if site.is_default %}<span class="badge badge-tiny">default</span>{% endif %}</div>
+                <div class="cell-title"><a href="http://{{ site.name }}:{{ b.ports.web }}" target="_blank" rel="noreferrer" data-site-link {% if not st.web_open %}hidden{% endif %}>{{ site.name }}</a><span data-site-offline title="Start the stack to open this site" {% if st.web_open %}hidden{% endif %}>{{ site.name }}</span>{% if site.is_default %}<span class="badge badge-tiny">default</span>{% endif %}</div>
                 <span class="subtle mono">{{ site.path }}</span>
               </td>
               <td><code>{{ site.db_name or '—' }}</code></td>
