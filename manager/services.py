@@ -296,6 +296,18 @@ def build_env(settings: Settings, record: BenchRecord) -> dict[str, str]:
     env["NVM_DIR"] = str(settings.nvm_dir)
     env["FRAPPE_ROOT"] = str(settings.root)
     env["UV_FIND_LINKS"] = str(settings.uv_find_links)
+    # Old majors need dependency pins that cannot live in the upstream
+    # requirements (invalid metadata, removed aliases). `uv` honours these
+    # files for every nested pip call, including `bench init`/`get-app`.
+    major = record.frappe_version.split(".", 1)[0] if record.frappe_version else ""
+    if major:
+        constraints_dir = settings.repo_root / "manager" / "constraints"
+        constraints = constraints_dir / f"v{major}.txt"
+        if constraints.is_file():
+            env["UV_CONSTRAINT"] = str(constraints)
+        overrides = constraints_dir / f"v{major}-overrides.txt"
+        if overrides.is_file():
+            env["UV_OVERRIDE"] = str(overrides)
     env.setdefault("LANG", "C.UTF-8")
     return clean_git_env(env)
 

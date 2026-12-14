@@ -63,6 +63,53 @@ def _major(version: str) -> str:
     return version.split(".", 1)[0] if version else ""
 
 
+def _new_site_args(
+    record: BenchRecord,
+    site: str,
+    *,
+    db_password: str,
+    admin_password: str,
+    set_default: bool = False,
+) -> list[str]:
+    major = _major(record.frappe_version)
+    args: list[str] = ["new-site", site]
+    # Frappe 11 reads the database address from common_site_config (written
+    # before the site exists) and has no --db-host/--db-port flags.
+    if major not in ("", "11"):
+        args += ["--db-host", "127.0.0.1", "--db-port", str(record.db_port)]
+    if major in ("11", "12"):
+        args += ["--mariadb-root-username", "root", "--mariadb-root-password", db_password]
+    else:
+        args += ["--db-root-username", "root", "--db-root-password", db_password]
+    args += ["--admin-password", admin_password]
+    if set_default and major not in ("11", "12"):
+        args.append("--set-default")
+    return args
+
+
+def _drop_site_args(
+    record: BenchRecord,
+    site: str,
+    *,
+    db_password: str,
+    no_backup: bool,
+) -> list[str]:
+    major = _major(record.frappe_version)
+    args: list[str] = ["drop-site", site]
+    if major in ("11", "12"):
+        # Older majors still expose the pre-rename root flags, and Frappe 11
+        # always takes a safety backup (no --no-backup flag).
+        args += ["--root-login", "root", "--root-password", db_password]
+        if major == "12" and no_backup:
+            args.append("--no-backup")
+    else:
+        args += ["--db-root-username", "root", "--db-root-password", db_password]
+        if no_backup:
+            args.append("--no-backup")
+    args.append("--force")
+    return args
+
+
 def _installed_apps(bench_dir: Path) -> list[str]:
     path = bench_dir / "sites" / "apps.txt"
     try:
@@ -632,6 +679,89 @@ def verify_app(
     }
 
 
+def patch_legacy_db_port(ctx: JobContext, record: BenchRecord) -> None:
+    """Teach Frappe 11/12 to use the bench's TCP port instead of always 3306.
+
+    Both majors start a PyMySQL connection with the right port, but some
+    `mysql`/`mysqldump` shell calls only pass the host. The manager gives each
+    bench its own port, so those call sites are patched in place after
+    `bench init` and before the site is created.
+    """
+    major = _major(record.frappe_version)
+    app = Path(record.dir) / "apps" / "frappe" / "frappe"
+    if major == "11":
+        changes: dict[Path, list[tuple[str, str]]] = {
+            app / "database.py": [
+                (
+                    "local_infile = self.local_infile)",
+                    "local_infile = self.local_infile, port = int(frappe.conf.db_port or 3306))",
+                )
+            ],
+            app / "model" / "db_schema.py": [
+                ("-h{host} {target}", "-h{host} -P{port} {target}"),
+                (
+                    "host     = esc(frappe.db.host),",
+                    "host     = esc(frappe.db.host),\n\t\t\tport     = esc(str(frappe.conf.db_port or 3306)),",
+                ),
+            ],
+            app / "utils" / "backups.py": [
+                ("-h %(db_host)s | gzip", "-h %(db_host)s -P %(db_port)s | gzip"),
+                (
+                    'backup_path_private_files=None, db_host="localhost"):',
+                    'backup_path_private_files=None, db_host="localhost", db_port=3306):',
+                ),
+                ("self.db_host = db_host", "self.db_host = db_host\n\t\tself.db_port = db_port"),
+                (
+                    "db_host = frappe.db.host)",
+                    "db_host = frappe.db.host, db_port = frappe.conf.db_port or 3306)",
+                ),
+            ],
+            app / "commands" / "utils.py": [
+                (
+                    "'--pager=less -SFX',",
+                    "'-P', frappe.conf.db_port or '3306',\n\t\t'--pager=less -SFX',",
+                )
+            ],
+        }
+    elif major == "12":
+        changes = {
+            # Used by `new-site` to import the framework SQL and by `restore`.
+            app / "database" / "db_manager.py": [
+                ("-h{host} {target}", "-h{host} -P{port} {target}"),
+                (
+                    "host=esc(frappe.db.host),",
+                    "host=esc(frappe.db.host),\n\t\t\tport=esc(str(frappe.conf.db_port or 3306)),",
+                ),
+            ],
+            app / "commands" / "utils.py": [
+                (
+                    "'--pager=less -SFX',",
+                    "'-P', frappe.conf.db_port or '3306',\n\t\t'--pager=less -SFX',",
+                )
+            ],
+        }
+    else:
+        return
+    patched = 0
+    for path, pairs in changes.items():
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        original = text
+        for old, new in pairs:
+            if new in text:
+                continue
+            if old not in text:
+                raise RuntimeError(
+                    f"Frappe {major} database-port patch failed: {old!r} not found in {path}"
+                )
+            text = text.replace(old, new)
+        if text != original:
+            path.write_text(text, encoding="utf-8")
+            patched += 1
+    ctx.step(f"Patched Frappe {major} database port handling ({patched} files)")
+
+
 def apply_hrms_patch(ctx: JobContext, settings: Settings, record: BenchRecord) -> None:
     """Apply the HRMS 15 frappe-ui/vite build fix to a v15 bench."""
     app_dir = Path(record.dir) / "apps" / "hrms"
@@ -968,6 +1098,8 @@ def create_bench(
         )
         if not (bench_dir / "sites").is_dir():
             raise RuntimeError("bench init finished without a sites directory")
+        if _major(record.frappe_version) in ("11", "12"):
+            patch_legacy_db_port(ctx, record)
     except Exception:
         ctx.log(
             "Provisioning failed before the bench was usable; removing its services and registry entry. "
@@ -985,10 +1117,25 @@ def create_bench(
             pass
         raise
 
-    if _major(record.frappe_version) in ("13", "14", "15"):
-        ctx.step("Pinning setuptools 80.9.0 (pkg_resources compatibility)")
+    setuptools_pin = {
+        "11": "75.3.4",  # last setuptools with Python 3.8 support
+        "12": "75.3.4",
+        "13": "80.9.0",
+        "14": "80.9.0",
+        "15": "80.9.0",
+    }.get(_major(record.frappe_version))
+    if setuptools_pin:
+        ctx.step(f"Pinning setuptools {setuptools_pin} (pkg_resources compatibility)")
         ctx.command(
-            [str(settings.uv_bin), "pip", "install", "--quiet", "--python", str(bench_dir / "env" / "bin" / "python"), "setuptools==80.9.0"],
+            [
+                str(settings.uv_bin),
+                "pip",
+                "install",
+                "--quiet",
+                "--python",
+                str(bench_dir / "env" / "bin" / "python"),
+                f"setuptools=={setuptools_pin}",
+            ],
             cwd=record.dir,
             env=env,
             allow_failure=True,
@@ -1011,19 +1158,13 @@ def create_bench(
         bench_argv(
             settings,
             record,
-            "new-site",
-            record.site,
-            "--db-host",
-            "127.0.0.1",
-            "--db-port",
-            str(record.db_port),
-            "--db-root-username",
-            "root",
-            "--db-root-password",
-            db_password,
-            "--admin-password",
-            admin_password,
-            "--set-default",
+            *_new_site_args(
+                record,
+                record.site,
+                db_password=db_password,
+                admin_password=admin_password,
+                set_default=True,
+            ),
         ),
         cwd=record.dir,
         env=env,
@@ -1151,24 +1292,26 @@ def create_site(
     db_password = secrets.db_password(record.key)
     admin_password = secrets.admin_password(record.key)
     env = build_env(settings, record)
-    args = [
-        "new-site",
-        site,
-        "--db-host",
-        "127.0.0.1",
-        "--db-port",
-        str(record.db_port),
-        "--db-root-username",
-        "root",
-        "--db-root-password",
-        db_password,
-        "--admin-password",
-        admin_password,
-    ]
-    if set_default:
-        args.append("--set-default")
     ctx.step(f"Creating site {site}")
-    ctx.command(bench_argv(settings, record, *args), cwd=record.dir, env=env, timeout=settings.command_timeout)
+    ctx.command(
+        bench_argv(
+            settings,
+            record,
+            *_new_site_args(
+                record,
+                site,
+                db_password=db_password,
+                admin_password=admin_password,
+                set_default=set_default,
+            ),
+        ),
+        cwd=record.dir,
+        env=env,
+        timeout=settings.command_timeout,
+    )
+    # Frappe 11/12 have no --set-default; `bench use` just records the name.
+    if set_default and _major(record.frappe_version) in ("11", "12"):
+        (Path(record.dir) / "sites" / "currentsite.txt").write_text(site, encoding="utf-8")
     ctx.command(
         bench_argv(settings, record, "--site", site, "enable-scheduler"),
         cwd=record.dir,
@@ -1197,11 +1340,24 @@ def drop_site(
     if len(record.sites) <= 1:
         raise RegistryError("Refusing to drop the last site on a bench; delete the bench instead")
     pw = secrets.db_password(record.key)
-    args = ["drop-site", site, "--db-root-username", "root", "--db-root-password", pw, "--force"]
-    if no_backup:
-        args.append("--no-backup")
+    major = _major(record.frappe_version)
+    if major in ("11", "12") and not no_backup:
+        # Their drop-site takes a safety backup; make sure the directory exists
+        # so the backup is actually written before the site is archived.
+        (Path(record.dir) / "sites" / site / "private" / "backups").mkdir(
+            parents=True, exist_ok=True
+        )
     ctx.step(f"Dropping site {site}")
-    ctx.command(bench_argv(settings, record, *args), cwd=record.dir, env=build_env(settings, record), timeout=settings.command_timeout)
+    ctx.command(
+        bench_argv(
+            settings,
+            record,
+            *_drop_site_args(record, site, db_password=pw, no_backup=no_backup),
+        ),
+        cwd=record.dir,
+        env=build_env(settings, record),
+        timeout=settings.command_timeout,
+    )
     _record_after_change(registry, settings, record.key)
     return {"dropped": site}
 

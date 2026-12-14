@@ -1,0 +1,7 @@
+# Frappe / ERPNext v12 on Python 3.8.
+#
+# Jinja2 2.11 imports MarkupSafe's soft_unicode, removed in 2.1.
+# openpyxl 2.6.4 imports numpy.float, removed in NumPy 1.24, so keep
+# NumPy below 1.20. pandas resolves to 1.1.5, which works with that NumPy.
+MarkupSafe<2.1
+numpy<1.20

@@ -1,0 +1,7 @@
+# Frappe / ERPNext v11 on Python 3.8.
+#
+# Jinja2 2.11.1 imports MarkupSafe's soft_unicode, removed in 2.1.
+# ERPNext 11's pandas 0.25.x uses the np.bool alias, removed in NumPy 1.24,
+# so keep NumPy below 1.20.
+MarkupSafe<2.1
+numpy<1.20

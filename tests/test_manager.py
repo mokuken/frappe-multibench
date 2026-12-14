@@ -17,6 +17,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from manager.backups import BackupError, create_backup, restore_backup
 from manager.config import (
     PORT_OFFSETS,
     PRESETS,
@@ -34,17 +35,20 @@ from manager.ops import (
     ASKPASS_SCRIPT,
     AppGitError,
     _display_url,
+    _drop_site_args,
     _git_auth_env,
+    _new_site_args,
     _parse_app_specs,
     _resolve_app_target,
     parse_app_item,
     parse_create_request,
+    patch_legacy_db_port,
     verify_app,
 )
 from manager.registry import BenchRecord, Registry, RegistryError, slugify_key
 from manager.runner import Redactor, SECRET_ARG_RE
 from manager.secrets import Secrets, SecretsError
-from manager.services import _pid_alive
+from manager.services import _pid_alive, build_env
 
 
 def make_settings(root: Path) -> Settings:
@@ -87,7 +91,7 @@ def make_bench(root: Path, key: str = "demo", version: str = "15.51.2", apps: li
 
 class PresetTests(unittest.TestCase):
     def test_presets_are_complete(self):
-        self.assertGreaterEqual(len(PRESETS), 4)
+        self.assertGreaterEqual(len(PRESETS), 6)
         for key, preset in PRESETS.items():
             self.assertRegex(key, r"^v\d+$")
             for field in ("label", "frappe_ref", "frappe_version", "python", "node", "mariadb", "apps", "note"):
@@ -110,6 +114,28 @@ class PresetTests(unittest.TestCase):
             specs = preset["apps"].split()
             self.assertEqual(len(specs), 1, key)
             self.assertTrue(specs[0].startswith("erpnext"), key)
+
+    def test_legacy_presets_use_python38_and_old_node(self):
+        self.assertEqual(PRESETS["v11"]["python"], "3.8.20")
+        self.assertEqual(PRESETS["v11"]["node"], "10.24.1")
+        self.assertEqual(PRESETS["v12"]["python"], "3.8.20")
+        self.assertEqual(PRESETS["v12"]["node"], "12.22.12")
+
+    def test_legacy_constraints_are_wired_into_build_env(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = make_settings(Path(tmp))
+            record = BenchRecord(
+                key="legacy",
+                name="legacy-bench",
+                dir=str(Path(tmp) / "benches" / "legacy-bench"),
+                site="legacy.localhost",
+                frappe_version="11.1.69",
+            )
+            env = build_env(settings, record)
+            self.assertTrue(env["UV_CONSTRAINT"].endswith("manager/constraints/v11.txt"))
+            self.assertTrue(env["UV_OVERRIDE"].endswith("manager/constraints/v11-overrides.txt"))
+            self.assertTrue(Path(env["UV_CONSTRAINT"]).is_file())
+            self.assertTrue(Path(env["UV_OVERRIDE"]).is_file())
 
 
 class CustomPresetTests(unittest.TestCase):
@@ -574,6 +600,315 @@ class SettingsTests(unittest.TestCase):
         os.environ.pop("FM_ROOT", None)
         os.environ.pop("FM_PORT", None)
         os.environ.pop("FM_HOST", None)
+
+
+class _StubContext:
+    def __init__(self, on_command=None):
+        self.commands: list[list[str]] = []
+        self.steps: list[str] = []
+        self.logs: list[tuple[str, str]] = []
+        self._on_command = on_command
+
+    def step(self, message: str) -> None:
+        self.steps.append(message)
+
+    def log(self, message: str = "", level: str = "info") -> None:
+        self.logs.append((level, message))
+
+    def command(self, argv, **_kwargs):
+        recorded = [str(item) for item in argv]
+        self.commands.append(recorded)
+        if self._on_command:
+            self._on_command(recorded)
+        return 0, []
+
+
+class _StubSecrets:
+    def db_password(self, key: str) -> str:
+        return f"{key}-db-password"
+
+
+def _write_site_backup(directory: Path, site: str) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    token = site.replace(".", "_")
+    for name in (
+        f"20260101_000000-{token}-database.sql.gz",
+        f"20260101_000000-{token}-files.tar",
+        f"20260101_000000-{token}-private-files.tar",
+    ):
+        (directory / name).write_bytes(b"backup")
+
+
+class LegacyCompatibilityTests(unittest.TestCase):
+    @staticmethod
+    def _record(root: Path, major: str) -> BenchRecord:
+        return BenchRecord(
+            key="legacy",
+            name="legacy-bench",
+            dir=str(root / "benches" / "legacy-bench"),
+            site="legacy.localhost",
+            frappe_version=f"{major}.1.0",
+            ports={"db": 3307},
+        )
+
+    def test_new_site_args_vary_by_major(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            v11 = _new_site_args(
+                self._record(root, "11"),
+                "legacy.localhost",
+                db_password="dbpw",
+                admin_password="admin",
+            )
+            self.assertEqual(v11[:2], ["new-site", "legacy.localhost"])
+            self.assertNotIn("--db-host", v11)
+            self.assertNotIn("--db-port", v11)
+            self.assertNotIn("--set-default", v11)
+            self.assertIn("--mariadb-root-username", v11)
+            self.assertIn("--mariadb-root-password", v11)
+
+            v12 = _new_site_args(
+                self._record(root, "12"),
+                "legacy.localhost",
+                db_password="dbpw",
+                admin_password="admin",
+                set_default=True,
+            )
+            self.assertIn("--db-host", v12)
+            self.assertIn("--db-port", v12)
+            self.assertNotIn("--set-default", v12)
+            self.assertIn("--mariadb-root-username", v12)
+            self.assertNotIn("--db-root-username", v12)
+
+            v15 = _new_site_args(
+                self._record(root, "15"),
+                "legacy.localhost",
+                db_password="dbpw",
+                admin_password="admin",
+                set_default=True,
+            )
+            self.assertIn("--db-host", v15)
+            self.assertIn("--db-port", v15)
+            self.assertIn("--set-default", v15)
+            self.assertIn("--db-root-username", v15)
+            self.assertNotIn("--mariadb-root-username", v15)
+
+    def test_drop_site_args_vary_by_major(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            v11 = _drop_site_args(
+                self._record(root, "11"), "legacy.localhost", db_password="dbpw", no_backup=True
+            )
+            self.assertEqual(
+                v11,
+                [
+                    "drop-site",
+                    "legacy.localhost",
+                    "--root-login",
+                    "root",
+                    "--root-password",
+                    "dbpw",
+                    "--force",
+                ],
+            )
+
+            v12 = _drop_site_args(
+                self._record(root, "12"), "legacy.localhost", db_password="dbpw", no_backup=True
+            )
+            self.assertIn("--root-login", v12)
+            self.assertIn("--no-backup", v12)
+            self.assertNotIn("--db-root-username", v12)
+
+            v15 = _drop_site_args(
+                self._record(root, "15"), "legacy.localhost", db_password="dbpw", no_backup=True
+            )
+            self.assertIn("--db-root-username", v15)
+            self.assertIn("--no-backup", v15)
+            self.assertNotIn("--root-login", v15)
+
+    def test_legacy_backup_moves_files_from_site_backup_dir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            settings = make_settings(root)
+            record = self._record(root, "11")
+            site_backup_dir = Path(record.dir) / "sites" / record.site / "private" / "backups"
+
+            def run_backup(_settings, _record, *args):
+                return ["bench", *args]
+
+            def fake_backup(argv):
+                self.assertNotIn("--backup-path", argv)
+                _write_site_backup(site_backup_dir, record.site)
+
+            ctx = _StubContext(on_command=fake_backup)
+            with patch("manager.backups.bench_argv", side_effect=run_backup):
+                meta = create_backup(ctx, settings, record, record.site)
+
+            dest = settings.backups_dir / record.key / meta["id"]
+            self.assertEqual(meta["database"], "20260101_000000-legacy_localhost-database.sql.gz")
+            self.assertTrue((dest / meta["database"]).is_file())
+            self.assertTrue((dest / meta["public_files"]).is_file())
+            self.assertTrue((dest / meta["private_files"]).is_file())
+            self.assertTrue((dest / "meta.json").is_file())
+            self.assertEqual(list(site_backup_dir.iterdir()), [])
+
+    def test_modern_backup_keeps_backup_path_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            settings = make_settings(root)
+            record = self._record(root, "15")
+
+            def run_backup(_settings, _record, *args):
+                return ["bench", *args]
+
+            def fake_backup(argv):
+                dest = Path(argv[argv.index("--backup-path") + 1])
+                _write_site_backup(dest, record.site)
+
+            ctx = _StubContext(on_command=fake_backup)
+            with patch("manager.backups.bench_argv", side_effect=run_backup):
+                meta = create_backup(ctx, settings, record, record.site)
+
+            self.assertIn("--backup-path", ctx.commands[0])
+            self.assertTrue((settings.backups_dir / record.key / meta["id"] / meta["database"]).is_file())
+
+    def test_restore_args_vary_by_major(self):
+        def restore_argv(major: str) -> list[str]:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                settings = make_settings(root)
+                record = self._record(root, major)
+                sql = root / "database.sql.gz"
+                sql.write_bytes(b"dump")
+                ctx = _StubContext()
+
+                def run_bench(_settings, _record, *args):
+                    return ["bench", *args]
+
+                with (
+                    patch("manager.backups.bench_argv", side_effect=run_bench),
+                    patch("manager.backups.stack_status", return_value={"running": False}),
+                    patch("manager.backups.stop_stack", return_value={"stopped": False}),
+                ):
+                    restore_backup(
+                        ctx,
+                        settings,
+                        record,
+                        _StubSecrets(),
+                        record.site,
+                        {"database": str(sql)},
+                        migrate_after=False,
+                    )
+                return ctx.commands[0]
+
+        v11 = restore_argv("11")
+        self.assertEqual(v11[:5], ["bench", "--site", "legacy.localhost", "--force", "restore"])
+        self.assertIn("--mariadb-root-username", v11)
+        self.assertIn("--mariadb-root-password", v11)
+        self.assertNotIn("--db-root-username", v11)
+        self.assertEqual(v11.count("--force"), 1)
+
+        v12 = restore_argv("12")
+        self.assertEqual(v12[:4], ["bench", "--site", "legacy.localhost", "restore"])
+        self.assertIn("--mariadb-root-username", v12)
+        self.assertIn("--force", v12)
+        self.assertNotIn("--db-root-username", v12)
+
+        v15 = restore_argv("15")
+        self.assertEqual(v15[:4], ["bench", "--site", "legacy.localhost", "restore"])
+        self.assertIn("--db-root-username", v15)
+        self.assertIn("--db-root-password", v15)
+        self.assertNotIn("--mariadb-root-username", v15)
+        self.assertIn("--force", v15)
+
+    def test_patch_legacy_db_port_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp) / "apps" / "frappe" / "frappe"
+            (app / "model").mkdir(parents=True)
+            (app / "utils").mkdir()
+            (app / "commands").mkdir()
+            (app / "database.py").write_text(
+                "connection = connect(local_infile = self.local_infile)\n", encoding="utf-8"
+            )
+            (app / "model" / "db_schema.py").write_text(
+                'cmd = "mysql -h{host} {target}"\n\t\t\thost     = esc(frappe.db.host),\n',
+                encoding="utf-8",
+            )
+            (app / "utils" / "backups.py").write_text(
+                'def __init__(self, db_name, user, password, backup_path_db=None, backup_path_files=None,\n'
+                '\t\tbackup_path_private_files=None, db_host="localhost"):\n'
+                "\t\tself.db_host = db_host\n"
+                "BackupGenerator(db_host = frappe.db.host)\n"
+                'cmd = "mysqldump -h %(db_host)s | gzip > dump"\n',
+                encoding="utf-8",
+            )
+            (app / "commands" / "utils.py").write_text(
+                "args = ['--pager=less -SFX',]\n", encoding="utf-8"
+            )
+            record = BenchRecord(
+                key="legacy", name="legacy-bench", dir=tmp, site="legacy.localhost", frappe_version="11.1.69"
+            )
+            ctx = _StubContext()
+
+            patch_legacy_db_port(ctx, record)
+            patch_legacy_db_port(ctx, record)
+
+            self.assertIn("Patched Frappe 11 database port handling (4 files)", ctx.steps[0])
+            self.assertIn("Patched Frappe 11 database port handling (0 files)", ctx.steps[1])
+            self.assertIn("port = int(frappe.conf.db_port or 3306)", (app / "database.py").read_text())
+            self.assertIn("-h{host} -P{port} {target}", (app / "model" / "db_schema.py").read_text())
+            self.assertIn("db_port=3306", (app / "utils" / "backups.py").read_text())
+            self.assertIn("'-P', frappe.conf.db_port or '3306',", (app / "commands" / "utils.py").read_text())
+
+    def test_patch_v12_db_port_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp) / "apps" / "frappe" / "frappe"
+            (app / "database").mkdir(parents=True)
+            (app / "commands").mkdir()
+            (app / "database" / "db_manager.py").write_text(
+                "command = '{pipe} mysql -u {user} -p{password} -h{host} {target} {source}'.format(\n"
+                "\t\t\tpipe=pipe,\n"
+                "\t\t\tuser=esc(user),\n"
+                "\t\t\tpassword=esc(password),\n"
+                "\t\t\thost=esc(frappe.db.host),\n"
+                "\t\t\ttarget=esc(target),\n"
+                "\t\t\tsource=source\n"
+                "\t\t)\n",
+                encoding="utf-8",
+            )
+            (app / "commands" / "utils.py").write_text(
+                "args = ['-h', frappe.conf.db_host, '--pager=less -SFX',]\n", encoding="utf-8"
+            )
+            record = BenchRecord(
+                key="legacy", name="legacy-bench", dir=tmp, site="legacy.localhost", frappe_version="12.28.1"
+            )
+            ctx = _StubContext()
+
+            patch_legacy_db_port(ctx, record)
+            patch_legacy_db_port(ctx, record)
+
+            self.assertIn("Patched Frappe 12 database port handling (2 files)", ctx.steps[0])
+            self.assertIn("Patched Frappe 12 database port handling (0 files)", ctx.steps[1])
+            manager_source = (app / "database" / "db_manager.py").read_text()
+            self.assertIn("-h{host} -P{port} {target}", manager_source)
+            self.assertIn("port=esc(str(frappe.conf.db_port or 3306)),", manager_source)
+            self.assertIn("'-P', frappe.conf.db_port or '3306',", (app / "commands" / "utils.py").read_text())
+
+    def test_backup_requires_database_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            settings = make_settings(root)
+            record = self._record(root, "11")
+            ctx = _StubContext()
+
+            def run_backup(_settings, _record, *args):
+                return ["bench", *args]
+
+            with patch("manager.backups.bench_argv", side_effect=run_backup):
+                with self.assertRaises(BackupError):
+                    create_backup(ctx, settings, record, record.site)
 
 
 if __name__ == "__main__":

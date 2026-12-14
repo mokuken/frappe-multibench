@@ -27,7 +27,7 @@ isolation guarantees of the original install are preserved.
 - **List every bench** discovered under `$FRAPPE_ROOT/benches/*-bench`, plus any
   bench recorded in the manager registry (so a temporarily missing directory is
   still shown and can be repaired).
-- **Create a bench** from a verified preset (v13 / v14 / v15 / v16) or a custom
+- **Create a bench** from a verified preset (v11 / v12 / v13 / v14 / v15 / v16) or a custom
   build matrix, with the right Python, Node, MariaDB and port layout, or pick
   individual values.
 - **Delete a bench** with a typed confirmation; removes its sites, units,
@@ -73,7 +73,7 @@ On a fresh Ubuntu 26.04 install, from the repository root:
 Open **http://127.0.0.1:8090**, click **New bench**, and pick a preset. The
 manager provisions that bench end-to-end (MariaDB, Redis, units, `bench init`,
 site, apps) in the background. Create as many benches as you need from the
-v13/v14/v15/v16 presets.
+v11/v12/v13/v14/v15/v16 presets.
 
 The first run creates `.venv`, installs `manager/requirements.txt`, and prints
 the resolved install root, manager data directory and URL. Stop with `Ctrl-C`.
@@ -124,7 +124,7 @@ sudo systemctl disable --now frappe-manager
 |---|---|
 | **Dashboard** (`/`) | Every bench with version, apps, sites, ports, service health and a start/stop control. Live tiles refresh while jobs run. |
 | **New bench** (`/benches/new`) | Pick a key, preset and optional apps; each custom app is checked against its Git remote (private repos ask for a username and token), and the derived ports preview before you commit. |
-| **Presets** (`/presets`) | The verified v13/v14/v15/v16 build matrix plus your custom matrices; add or remove your own build matrix here. |
+| **Presets** (`/presets`) | The verified v11/v12/v13/v14/v15/v16 build matrix plus your custom matrices; add or remove your own build matrix here. |
 | **Bench** (`/benches/<key>`) | Overview, apps, sites, maintenance, backups, logs and credentials for one bench. |
 | **Jobs** (`/jobs`) | All background jobs with status and redacted output. |
 | **Job** (`/jobs/<id>`) | Live log stream for one job, with cancel. |
@@ -143,7 +143,7 @@ the key/name.
 
 1. Choose a **key** (lowercase, `a-z0-9-`, 2–31 chars). This becomes
    `<key>-bench`, `<key>.localhost`, and the unit suffix.
-2. Choose a **preset** (`v13`/`v14`/`v15`/`v16` or a custom build matrix).
+2. Choose a **preset** (`v11`/`v12`/`v13`/`v14`/`v15`/`v16` or a custom build matrix).
    Verified presets carry the pinned Frappe ref, Python, Node and MariaDB
    version and install the matching ERPNext release by default. Custom
    matrices are created under **Presets** and stored in
@@ -226,14 +226,19 @@ fresh fetch happened.
 **Backup** runs `bench --site <site> backup --with-files` into a timestamped
 folder under `$FRAPPE_ROOT/manager/backups/<key>/<site>__<timestamp>/`, and
 classifies the database dump, public files, private files and site config. You
-can download individual files from the bench page.
+can download individual files from the bench page. Frappe 11/12 have no
+`--backup-path` flag, so the manager lets them write to the site's standard
+`sites/<site>/private/backups` directory and moves the new files into the same
+per-bench store.
 
 **Restore** accepts a backup from the manager's own store or an uploaded file
 set, stops the stack, creates the site's database if needed, runs
 `bench --site <site> restore` with the database and file archives, applies the
 migrate step, and restarts the stack. Restore requires the MariaDB root
 password and refuses oversized dumps unless the server's
-`max_allowed_packet` is large enough (managed benches set it to 512M).
+`max_allowed_packet` is large enough (managed benches set it to 512M). For
+Frappe 11/12 the manager passes their `--mariadb-root-*` flags and the
+`--force` placement each major expects.
 
 Uploads are size-checked and stored under `$FRAPPE_ROOT/manager/uploads` with
 owner-only permissions.

@@ -19,6 +19,18 @@ from .services import bench_argv, build_env, stack_status, start_stack, stop_sta
 
 SAFE_ID_RE = re.compile(r"^[a-zA-Z0-9_.@+-]{1,120}$")
 
+# Frappe 11/12 do not expose --backup-path / --db-root-username; they write
+# backups into sites/<site>/private/backups and use the mariadb-root-* flags.
+LEGACY_BACKUP_MAJORS = ("11", "12")
+
+
+def _major(record: BenchRecord) -> str:
+    return record.frappe_version.split(".", 1)[0] if record.frappe_version else ""
+
+
+def _legacy_backup_dir(record: BenchRecord, site: str) -> Path:
+    return Path(record.dir) / "sites" / site / "private" / "backups"
+
 
 class BackupError(RuntimeError):
     pass
@@ -137,16 +149,37 @@ def create_backup(
     dest.mkdir(parents=True, exist_ok=False)
     os.chmod(dest, 0o700)
     ctx.step(f"Backing up {site} on {record.key}-bench" + (" (database + files)" if with_files else " (database)"))
-    args = ["--site", site, "backup", "--backup-path", str(dest)]
+    legacy = _major(record) in LEGACY_BACKUP_MAJORS
+    args = ["--site", site, "backup"]
+    if not legacy:
+        args += ["--backup-path", str(dest)]
     if with_files:
         args.append("--with-files")
-    ctx.command(
-        bench_argv(settings, record, *args),
-        cwd=record.dir,
-        env=build_env(settings, record),
-        label=f"bench {label}backup {'--with-files ' if with_files else ''}--backup-path {dest}",
-        timeout=settings.command_timeout,
-    )
+    if legacy:
+        # Frappe 11/12 always write into sites/<site>/private/backups and their
+        # backup code does not create that directory, so make it first and move
+        # the resulting files into the manager's backup store.
+        site_backup_dir = _legacy_backup_dir(record, site)
+        site_backup_dir.mkdir(parents=True, exist_ok=True)
+        before = {p.name for p in site_backup_dir.iterdir() if p.is_file()}
+        ctx.command(
+            bench_argv(settings, record, *args),
+            cwd=record.dir,
+            env=build_env(settings, record),
+            label=f"bench {label}backup {'--with-files ' if with_files else ''}(legacy site backup dir)",
+            timeout=settings.command_timeout,
+        )
+        produced = [p for p in site_backup_dir.iterdir() if p.is_file() and p.name not in before]
+        for path in produced:
+            shutil.move(str(path), str(dest / path.name))
+    else:
+        ctx.command(
+            bench_argv(settings, record, *args),
+            cwd=record.dir,
+            env=build_env(settings, record),
+            label=f"bench {label}backup {'--with-files ' if with_files else ''}--backup-path {dest}",
+            timeout=settings.command_timeout,
+        )
     files = sorted(p for p in dest.iterdir() if p.is_file())
     if not files:
         raise BackupError("bench backup finished but produced no files")
@@ -246,17 +279,19 @@ def restore_backup(
         ctx.log("stopped the running bench application stack", "warn")
 
     pw = secrets.db_password(record.key)
-    args = [
-        "--site",
-        site,
-        "restore",
-        files["database"],
-        "--db-root-username",
-        "root",
-        "--db-root-password",
-        pw,
-        "--force",
-    ]
+    major = _major(record)
+    args = ["--site", site]
+    # Frappe 11 only accepts --force on the app group (before the subcommand);
+    # v12 accepts it on `restore` itself.
+    if major == "11":
+        args.append("--force")
+    args += ["restore", files["database"]]
+    if major in LEGACY_BACKUP_MAJORS:
+        args += ["--mariadb-root-username", "root", "--mariadb-root-password", pw]
+    else:
+        args += ["--db-root-username", "root", "--db-root-password", pw]
+    if major != "11":
+        args.append("--force")
     if files.get("public_files"):
         args += ["--with-public-files", files["public_files"]]
     if files.get("private_files"):

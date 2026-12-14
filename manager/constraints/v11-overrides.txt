@@ -1,0 +1,4 @@
+# ERPNext 11 pins pandas==0.24.2, whose metadata uses the invalid specifier
+# pytz>=2011k. uv refuses to resolve it, so replace it with the closest
+# Python 3.8 wheel that keeps the same 0.25.x API.
+pandas==0.25.3

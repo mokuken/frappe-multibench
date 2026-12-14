@@ -62,6 +62,7 @@ ${FRAPPE_ROOT:-$HOME/frappe}/
 ## Source of truth
 
 - [`config/versions.sh`](../config/versions.sh) — uv/nvm/MariaDB/bench/PyPDF2 versions
-- [`manager/config.py`](../manager/config.py) — v13/v14/v15/v16 presets (Frappe/app pins, Python, Node, MariaDB, port offsets)
+- [`manager/config.py`](../manager/config.py) — v11/v12/v13/v14/v15/v16 presets (Frappe/app pins, Python, Node, MariaDB, port offsets)
+- [`manager/constraints/`](../manager/constraints) — uv constraints/overrides for legacy v11/v12 dependencies
 
 Change them there. The platform stages and the manager read the same pins.

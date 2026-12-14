@@ -187,6 +187,6 @@ cat <<EOF
     ./manager.sh --install-sudoers   # once: enables create/start/stop/delete
     ./manager.sh                     # http://127.0.0.1:8090
 
-  Then create a bench from a v13/v14/v15/v16 preset in the web UI.
+  Then create a bench from a v11/v12/v13/v14/v15/v16 preset in the web UI.
 
 EOF

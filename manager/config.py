@@ -16,6 +16,26 @@ APP_VERSION = "1.0.0"
 # Verified build presets for the supported Frappe majors. Creating a bench from
 # a preset reuses the pinned runtimes so the compatibility fixes still apply.
 PRESETS: dict[str, dict[str, str]] = {
+    "v11": {
+        "label": "Frappe v11",
+        "frappe_ref": "v11.1.69",
+        "frappe_version": "11.1.69",
+        "python": "3.8.20",
+        "node": "10.24.1",
+        "mariadb": "10.6.28",
+        "apps": "erpnext:v11.1.78",
+        "note": "Legacy 2019 stack. Installs ERPNext 11 by default; uses Python 3.8, Node 10 for node-sass 4.9 and MariaDB 10.6 with legacy pandas/MarkupSafe pins.",
+    },
+    "v12": {
+        "label": "Frappe v12",
+        "frappe_ref": "v12.28.1",
+        "frappe_version": "12.28.1",
+        "python": "3.8.20",
+        "node": "12.22.12",
+        "mariadb": "10.6.28",
+        "apps": "erpnext:v12.31.0",
+        "note": "Legacy 2020 stack. Installs ERPNext 12 by default; uses Python 3.8, Node 12 and MariaDB 10.6.",
+    },
     "v13": {
         "label": "Frappe v13",
         "frappe_ref": "v13.58.22",

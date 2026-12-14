@@ -5,10 +5,10 @@ Provision an **isolated, version-pinned Frappe platform** on a fresh
 benches** from a local **web UI** — list, create, delete, install apps, and back
 up/restore sites without memorising `bench` commands.
 
-A fresh `./setup.sh` prepares the platform only: system packages, four Python and
-four Node runtimes, the MariaDB tarballs, and the manager. **It creates no
-benches.** Create them from the UI, choosing a v13/v14/v15/v16 preset or your
-own values.
+A fresh `./setup.sh` prepares the platform only: system packages, five Python
+and six Node runtimes, the MariaDB tarballs, and the manager. **It creates no
+benches.** Create them from the UI, choosing a v11/v12/v13/v14/v15/v16 preset or
+your own values.
 
 Built and verified on Ubuntu 26.04.1 LTS (WSL2, x86_64) in December 2026. The
 web control room is documented in [docs/MANAGER.md](docs/MANAGER.md); the
@@ -78,7 +78,7 @@ interactive and must be done once before the wrapper can continue. Add
 ./manager.sh                     # http://127.0.0.1:8090
 ```
 
-In the UI, open **New bench**, choose a preset (v13/v14/v15/v16) and a key, and
+In the UI, open **New bench**, choose a preset (v11/v12/v13/v14/v15/v16) and a key, and
 create it. The manager provisions that bench's MariaDB, Redis, systemd units,
 `bench init`, site and apps in the background. When it finishes, open
 
@@ -113,7 +113,7 @@ Open **http://127.0.0.1:8090**. From there you can:
 
 - see every bench discovered under `$FRAPPE_ROOT/benches/*-bench`, with version,
   apps, sites, ports and service health;
-- **create** a bench from a verified v13/v14/v15/v16 preset (pinned Python, Node,
+- **create** a bench from a verified v11/v12/v13/v14/v15/v16 preset (pinned Python, Node,
   MariaDB and the standard port layout), from your own saved build matrix, or
   pick values yourself;
 - **delete** a bench, with a typed confirmation;
@@ -140,12 +140,14 @@ variables, API, security model and troubleshooting — is in
 
 ## Bench presets
 
-The manager ships four verified presets, each pinned to the newest release of
+The manager ships six verified presets, each pinned to the newest release of
 its Frappe major. They reuse the runtime pins that the compatibility fixes were
 tested against, and allocate a fresh port block for each new bench.
 
 | Preset | Frappe | Apps | Python (uv) | Node (nvm) | MariaDB |
 |---|---|---|---|---|---|
+| `v11` | 11.1.69 | ERPNext 11.1.78 | 3.8.20 | 10.24.1 | 10.6.28 |
+| `v12` | 12.28.1 | ERPNext 12.31.0 | 3.8.20 | 12.22.12 | 10.6.28 |
 | `v13` | 13.58.22 | ERPNext 13.55.2 | 3.10.22 | 16.20.2 | 10.6.28 |
 | `v14` | 14.101.1 | ERPNext 14.92.15 | 3.11.18 | 18.20.8 | 10.6.28 |
 | `v15` | 15.130.1 | ERPNext 15.129.0 | 3.12.16 | 20.20.2 | 10.6.28 |
@@ -166,9 +168,10 @@ Tooling: `frappe-bench 5.31.1` (installed with `uv tool` on Python 3.12),
 (jammy build), MariaDB official binary tarballs.
 
 Why these pins: see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). In short,
-Frappe 13/14/15 need MariaDB 10.6 (`utf8mb4_unicode_ci`), Frappe 16 targets
+Frappe 11-15 need MariaDB 10.6 (`utf8mb4_unicode_ci`), Frappe 16 targets
 MariaDB 11.8, and separate Node/Python runtimes are required to build the
-respective asset pipelines.
+respective asset pipelines. Frappe 11/12 stay on Python 3.8 (their code uses
+`collections.Iterable`) and legacy Node versions for `node-sass`.
 
 ---
 
@@ -180,7 +183,7 @@ default install is **platform only** and creates no benches.
 | Stage | Runs as | Purpose |
 |---|---|---|
 | `00-system` | root | APT build/runtime packages, wkhtmltopdf, mask distro `redis-server`, create `~/frappe` tree |
-| `01-runtimes` | user | `uv` + CPython 3.10/3.11/3.12/3.14, `nvm` + Node 16/18/20/24 + yarn, bench CLI, vendored PyPDF2 wheel |
+| `01-runtimes` | user | `uv` + CPython 3.8/3.10/3.11/3.12/3.14, `nvm` + Node 10/12/16/18/20/24 + yarn, bench CLI, vendored PyPDF2 wheel |
 | `03-mariadb` | user | download/verify MariaDB 10.6.28 + 11.8.10 tarballs, MySQL client aliases, 512M client packet cap; **no per-bench instances** |
 | `20-manager` | user | create `.venv` and install the manager dependencies |
 

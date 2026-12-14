@@ -2,10 +2,11 @@
 # Pinned tool / runtime versions for the whole install. Source after lib/common.sh.
 
 # uv-managed CPython builds (exact patch versions).
-UV_PYTHONS=(3.10.22 3.11.18 3.12.16 3.14.11)
+UV_PYTHONS=(3.8.20 3.10.22 3.11.18 3.12.16 3.14.11)
 
-# nvm-managed Node builds (exact versions).
-NODE_VERSIONS=(16.20.2 18.20.8 20.20.2 24.24.0)
+# nvm-managed Node builds (exact versions). v11 stays on Node 10 because its
+# node-sass 4.9.0 lock has no Node 12 prebuilt binary; v12 uses Node 12.
+NODE_VERSIONS=(10.24.1 12.22.12 16.20.2 18.20.8 20.20.2 24.24.0)
 
 # MariaDB binary tarballs (from archive.mariadb.org).
 MARIADB_VERSIONS=(10.6.28 11.8.10)
