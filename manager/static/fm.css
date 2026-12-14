@@ -227,6 +227,8 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
   background: var(--sunken);
   border-right: 1px solid var(--border);
   z-index: 40;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 4px 10px; color: var(--ink); border-bottom: 1px solid var(--border); }
 .brand:hover { color: var(--ink); text-decoration: none; }
@@ -283,6 +285,16 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
 .side-meta { display: flex; justify-content: space-between; gap: 8px; font-family: var(--mono); font-size: 9px; color: var(--faint); padding: 0 2px; }
 .side-meta a { color: var(--faint); display: inline-flex; align-items: center; gap: 3px; }
 .side-meta a:hover { color: var(--ink-2); text-decoration: none; }
+/* About is a rail button, so the footer keeps the same nav rhythm. */
+.side-about-link {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  appearance: none;
+}
 
 /* Theme selector: a three-position switch, active position stamped in ink. */
 .theme-options {
@@ -1460,6 +1472,24 @@ h3 { font-size: 13.5px; line-height: 1.35; font-weight: 600; }
 .modal-foot .btn-danger { display: none; }
 .modal.can-confirm .modal-foot .btn-danger { display: inline-flex; }
 .modal .field { margin-top: 10px; }
+
+/* About dialog: the colophon page of the dossier. */
+.about-card { width: min(470px, 100%); }
+.about-body { padding-top: 6px; }
+.about-lede { margin: 0 0 14px; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.about-facts { margin: 0 0 14px; border-top: 1px solid var(--border); }
+.about-facts > div {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 16px;
+  padding: 7px 0; border-bottom: 1px solid var(--border);
+}
+.about-facts dt {
+  font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em;
+  text-transform: uppercase; color: var(--faint);
+}
+.about-facts dd { margin: 0; font-size: 12px; color: var(--ink-2); text-align: right; }
+.about-alias { color: var(--faint); }
+.about-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.about-links .btn { text-decoration: none; }
 
 .toast-stack {
   position: fixed; bottom: 16px; right: 16px; z-index: 120;

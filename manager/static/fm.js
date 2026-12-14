@@ -118,6 +118,27 @@
     });
   }
 
+  // ------------------------------------------------------------------ about
+  const aboutModal = $("#about-modal");
+
+  function closeAbout() {
+    if (!aboutModal) return;
+    aboutModal.hidden = true;
+  }
+
+  if (aboutModal) {
+    $$("[data-open-about]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        aboutModal.hidden = false;
+        $(".modal-head .icon-btn", aboutModal)?.focus();
+      })
+    );
+    $$("[data-close-about]", aboutModal).forEach((btn) => btn.addEventListener("click", closeAbout));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !aboutModal.hidden) closeAbout();
+    });
+  }
+
   function field(label, input) {
     const wrap = document.createElement("label");
     wrap.className = "field";

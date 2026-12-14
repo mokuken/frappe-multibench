@@ -60,8 +60,11 @@
             <span>{{ 'Create, start, stop and delete enabled' if helper_ok else 'One-time setup unlocks create and start' }}</span>
           </div>
         </div>
+        <button class="nav-link side-about-link" type="button" data-open-about>
+          {{ icon('info') }}<span>About</span>
+        </button>
         <div class="side-meta">
-          <span>v{{ app_version }}</span>
+          <span>MIT licensed</span>
           <a href="https://frappeframework.com" target="_blank" rel="noreferrer">Frappe docs {{ icon('external', 12) }}</a>
         </div>
       </div>
@@ -121,6 +124,35 @@
       <div class="modal-foot">
         <button class="btn btn-ghost" type="button" data-close-modal>Cancel</button>
         <button class="btn btn-danger" type="button" id="modal-confirm">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="about-modal" hidden>
+    <div class="modal-backdrop" data-close-about></div>
+    <div class="modal-card about-card" role="dialog" aria-modal="true" aria-labelledby="about-title">
+      <div class="modal-head">
+        <div>
+          <span class="kicker">About</span>
+          <h2 id="about-title">Frappe Multibench</h2>
+        </div>
+        <button class="icon-btn" type="button" data-close-about aria-label="Close">{{ icon('x') }}</button>
+      </div>
+      <div class="modal-body about-body">
+        <p class="about-lede">A local control room for isolated, version-pinned Frappe benches. Every bench keeps its own Python, Node, MariaDB, Redis, ports and site.</p>
+        <dl class="about-facts">
+          <div><dt>Developer</dt><dd>Harly Khen V. Quimelat <span class="about-alias">(MokuKen)</span></dd></div>
+          <div><dt>Version</dt><dd>v{{ app_version }}</dd></div>
+          <div><dt>License</dt><dd>MIT</dd></div>
+          <div><dt>Built on</dt><dd>Frappe Framework</dd></div>
+        </dl>
+        <div class="about-links">
+          <a class="btn btn-ghost btn-sm" href="https://harlykhen.vercel.app/" target="_blank" rel="noreferrer">{{ icon('site', 14) }} Portfolio {{ icon('external', 12) }}</a>
+          <a class="btn btn-ghost btn-sm" href="https://github.com/mokuken" target="_blank" rel="noreferrer">{{ icon('link', 14) }} GitHub {{ icon('external', 12) }}</a>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" type="button" data-close-about>Close</button>
       </div>
     </div>
   </div>
