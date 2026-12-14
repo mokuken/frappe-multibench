@@ -34,7 +34,7 @@ from .services import (
     wait_for_db,
 )
 
-APP_NAME = "Frappe Manager"
+APP_NAME = "Frappe Multibench"
 ASKPASS_SCRIPT = Path(__file__).resolve().with_name("git_askpass.sh")
 
 

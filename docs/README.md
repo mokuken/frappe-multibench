@@ -1,7 +1,7 @@
 # Documentation
 
 This directory documents the platform produced by [`setup.sh`](../setup.sh) on
-**Ubuntu 26.04.1 LTS (WSL2)** and the [Frappe Manager](MANAGER.md) web UI.
+**Ubuntu 26.04.1 LTS (WSL2)** and the [Frappe Multibench](MANAGER.md) web UI.
 
 The default install prepares the platform only (system packages, runtimes,
 MariaDB tarballs, manager) and creates no benches. Create benches from the
@@ -19,7 +19,7 @@ For installation, start with the [top-level README](../README.md).
 ```
                         Ubuntu 26.04 WSL2
  ┌──────────────────────────────────────────────────────────┐
- │  Frappe Manager  (127.0.0.1:8090, runs as your user)      │
+ │  Frappe Multibench  (127.0.0.1:8090, runs as your user)  │
  │  FastAPI UI + JSON registry + background jobs            │
  └───────────────┬──────────────────────────────────────────┘
                  │ sudo-pinned helper

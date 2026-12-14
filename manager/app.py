@@ -1,4 +1,4 @@
-"""FastAPI application for the Frappe Manager web UI."""
+"""FastAPI application for the Frappe Multibench web UI."""
 
 from __future__ import annotations
 
@@ -376,7 +376,7 @@ async def security_middleware(request: Request, call_next):
             return JSONResponse(
                 {"ok": False, "error": "Authentication required"},
                 status_code=401,
-                headers={"WWW-Authenticate": 'Basic realm="Frappe Manager"'},
+                headers={"WWW-Authenticate": 'Basic realm="Frappe Multibench"'},
             )
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         origin = request.headers.get("origin")

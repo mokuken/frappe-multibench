@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installer for the isolated Frappe platform + Frappe Manager web UI.
+# Installer for the isolated Frappe platform + Frappe Multibench web UI.
 #
 # Prepares system packages, runtimes, MariaDB tarballs and the manager
 # virtualenv, but creates NO benches. Create and manage benches from the web UI.
@@ -172,7 +172,7 @@ if [ "$INSTALL_HELPER" = 1 ]; then
   if is_root; then
     warn "--install-helper must run as your normal user; skipping helper install"
   else
-    log "installing Frappe Manager root helper"
+    log "installing Frappe Multibench root helper"
     bash "$REPO_ROOT/manager.sh" --install-sudoers
   fi
 fi
@@ -183,7 +183,7 @@ cat <<EOF
   Platform ready. No benches were created.
   Root : $FRAPPE_ROOT
 
-  Start the Frappe Manager:
+  Start Frappe Multibench:
     ./manager.sh --install-sudoers   # once: enables create/start/stop/delete
     ./manager.sh                     # http://127.0.0.1:8090
 

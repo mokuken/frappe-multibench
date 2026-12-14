@@ -52,7 +52,7 @@ class Secrets:
         old_umask = os.umask(0o077)
         try:
             with tmp.open("w", encoding="utf-8") as fh:
-                fh.write("# Frappe Manager / frappe-multibench secrets\n")
+                fh.write("# Frappe Multibench secrets\n")
                 fh.write(f"# Updated: {__import__('datetime').datetime.now().isoformat(timespec='seconds')}\n")
                 for key in sorted(data):
                     fh.write(f"{key}={data[key]}\n")

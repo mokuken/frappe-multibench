@@ -1,4 +1,4 @@
-"""Frappe Manager — a local web control room for isolated Frappe benches."""
+"""Frappe Multibench — a local web control room for isolated Frappe benches."""
 
 from .config import APP_NAME, APP_VERSION, PRESETS, get_settings
 

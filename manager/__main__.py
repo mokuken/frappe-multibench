@@ -1,4 +1,4 @@
-"""Run the Frappe Manager web UI with `python -m manager`."""
+"""Run the Frappe Multibench web UI with `python -m manager`."""
 
 from __future__ import annotations
 

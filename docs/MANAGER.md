@@ -1,6 +1,6 @@
-# Frappe Manager
+# Frappe Multibench
 
-The **Frappe Manager** is a local web control room for the benches in a
+The **Frappe Multibench** is a local web control room for the benches in a
 `frappe-multibench` install. It runs as your normal user on
 `http://127.0.0.1:8090` and lets you list, create, delete and maintain benches
 from a browser instead of typing long `bench` sequences.
@@ -12,7 +12,7 @@ isolation guarantees of the original install are preserved.
 ```
  ┌──────────────────────────┐        sudo -n (pinned)        ┌───────────────────────────┐
  │  Browser  →  FastAPI app │ ────────────────────────────► │ /usr/local/sbin/          │
- │  (your user, 127.0.0.1)  │   systemd + MariaDB/Redis     │ frappe-manager-helper     │
+ │  (your user, 127.0.0.1)  │   systemd + MariaDB/Redis     │ frappe-multibench-helper  │
  └────────────┬─────────────┘                               └────────────┬──────────────┘
               │ bench CLI / subprocess                                  │ systemctl
               ▼                                                         ▼
@@ -84,13 +84,13 @@ the resolved install root, manager data directory and URL. Stop with `Ctrl-C`.
 ./manager.sh --install-service
 ```
 
-Installs `frappe-manager.service`, a system unit that runs the manager as your
+Installs `frappe-multibench.service`, a system unit that runs the manager as your
 user (`Restart=on-failure`), and starts it. Manage it with:
 
 ```bash
-systemctl status frappe-manager
-journalctl -u frappe-manager -f
-sudo systemctl disable --now frappe-manager
+systemctl status frappe-multibench
+journalctl -u frappe-multibench -f
+sudo systemctl disable --now frappe-multibench
 ```
 
 ### Options
@@ -267,8 +267,8 @@ restart does not lose the history you can read.
 - The web app **never runs as root**. It binds `127.0.0.1` by default and
   refuses a non-loopback bind unless `FM_PASSWORD` is set.
 - Privileged work goes through **one** root-owned script,
-  `/usr/local/sbin/frappe-manager-helper`, pinned by
-  `/etc/sudoers.d/frappe-manager` with `NOPASSWD` for that exact command path.
+  `/usr/local/sbin/frappe-multibench-helper`, pinned by
+  `/etc/sudoers.d/frappe-multibench` with `NOPASSWD` for that exact command path.
 - The helper validates every argument (key, user, MariaDB version, ports) and
   generates the systemd units itself; it never accepts unit content from the
   caller. It only accepts `check`, `install`, `remove`, `start`, `stop`,
@@ -285,7 +285,7 @@ restart does not lose the history you can read.
 To revoke privilege escalation at any time:
 
 ```bash
-sudo rm /etc/sudoers.d/frappe-manager /usr/local/sbin/frappe-manager-helper
+sudo rm /etc/sudoers.d/frappe-multibench /usr/local/sbin/frappe-multibench-helper
 ```
 
 ---
@@ -373,7 +373,7 @@ written to job parameters.
 | `sudo: interactive authentication is required` | The sudoers rule is missing or points at a different helper path. Reinstall the helper. |
 | Create/start/stop/delete are disabled | Expected without the helper; the UI still lists and inspects benches. |
 | `Refusing to bind a non-loopback address without authentication` | Set `FM_PASSWORD` before using `--host 0.0.0.0`. |
-| Manager starts but shows no benches | Check `FM_ROOT` / `--root` points at the install (default `~/frappe`), and that `benches/*-bench` exist. |
+| Multibench starts but shows no benches | Check `FM_ROOT` / `--root` points at the install (default `~/frappe`), and that `benches/*-bench` exist. |
 | Restore fails on `max_allowed_packet` | The dump has a 100MB+ `INSERT`; every managed bench uses 512M on both server and client. Refresh `~/.my.cnf` with `./setup.sh --only 03-mariadb`. |
 | A job is stuck | Open the job page, read the log, then cancel. Check the matching bench log under `$FRAPPE_ROOT/logs`. |
 | Login/credentials wrong after restore | Restore can reset the site admin password; read the current value on the bench credentials panel. |

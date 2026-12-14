@@ -1,4 +1,4 @@
-# DESIGN.md - Frappe Manager
+# DESIGN.md - Frappe Multibench
 
 ## Context (from discovery)
 

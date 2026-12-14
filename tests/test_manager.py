@@ -1,4 +1,4 @@
-"""Focused unit tests for the Frappe Manager core (no network, no root).
+"""Focused unit tests for the Frappe Multibench core (no network, no root).
 
 Run from the repository root:
 

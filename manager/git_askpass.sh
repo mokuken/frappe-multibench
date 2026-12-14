@@ -1,5 +1,5 @@
 #!/bin/sh
-# Git askpass helper for the Frappe Manager.
+# Git askpass helper for the Frappe Multibench.
 #
 # Credentials arrive through the child process environment, never through argv,
 # so they cannot leak into job logs or /proc/<pid>/cmdline. The expected host is

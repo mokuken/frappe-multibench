@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Narrow, root-only helper for Frappe Manager.
+# Narrow, root-only helper for Frappe Multibench.
 #
 # The web app runs as the owning user and may invoke ONLY this script through
 # `sudo -n`. Every argument is validated here, and this script is the only

@@ -98,7 +98,7 @@ add your bench keys to `C:\Windows\System32\drivers\etc\hosts`, e.g.:
 
 ---
 
-## Frappe Manager (web UI)
+## Frappe Multibench (web UI)
 
 The repo ships a local web control room for the benches. It runs as your normal
 user on `http://127.0.0.1:8090` and drives the same `bench` commands and
@@ -127,12 +127,12 @@ Open **http://127.0.0.1:8090**. From there you can:
 - read DB/site credentials on demand and download backups.
 
 Everything privileged goes through a single root-owned helper,
-`/usr/local/sbin/frappe-manager-helper`, pinned by
-`/etc/sudoers.d/frappe-manager`. The web app itself never runs as root. Without
+`/usr/local/sbin/frappe-multibench-helper`, pinned by
+`/etc/sudoers.d/frappe-multibench`. The web app itself never runs as root. Without
 the helper it still lists and inspects benches in read-only mode.
 
 Run it as a service with `./manager.sh --install-service`, then
-`systemctl status frappe-manager`. Full reference — options, environment
+`systemctl status frappe-multibench`. Full reference — options, environment
 variables, API, security model and troubleshooting — is in
 [docs/MANAGER.md](docs/MANAGER.md).
 
@@ -284,8 +284,8 @@ This is a **local development** setup, not a production deployment.
   instances replace it.
 - The web manager binds `127.0.0.1` by default, refuses a non-loopback bind
   without `FM_PASSWORD`, and runs as your user. Privileged systemd operations
-  go through the single sudoers-pinned `frappe-manager-helper`; revoke with
-  `sudo rm /etc/sudoers.d/frappe-manager /usr/local/sbin/frappe-manager-helper`.
+  go through the single sudoers-pinned `frappe-multibench-helper`; revoke with
+  `sudo rm /etc/sudoers.d/frappe-multibench /usr/local/sbin/frappe-multibench-helper`.
 
 ## Pinned, not rolling
 
@@ -299,8 +299,8 @@ the old bench.
 | Symptom | Fix |
 |---|---|
 | `systemd is not PID 1` in preflight | enable systemd in `/etc/wsl.conf`, `wsl --shutdown`, retry |
-| Manager says helper `ok:false` | `./manager.sh --install-sudoers` as your normal user (needs `sudo` + `visudo`) |
-| Manager create/start/stop disabled | Expected without the helper; it still lists/inspects benches read-only |
+| Multibench says helper `ok:false` | `./manager.sh --install-sudoers` as your normal user (needs `sudo` + `visudo`) |
+| Multibench create/start/stop disabled | Expected without the helper; it still lists/inspects benches read-only |
 | `ERROR 1045 Access denied` during bench creation | inspect the failed job log; the manager reads per-bench secrets from `.secrets.env` |
 | Restore fails with `Got a packet bigger than 'max_allowed_packet' bytes` | the dump has a single 100MB+ `INSERT`; the manager sets 512M on both server and client — re-run `./setup.sh --only 03-mariadb` to refresh `~/.my.cnf` |
 | v15 site lists an app but has no doctypes | use the manager's **Clear cache**, then reinstall the app |
@@ -317,7 +317,7 @@ Delete benches from the manager (each deletion stops its units and removes its
 service files). To remove the platform:
 
 ```bash
-sudo rm -f /etc/sudoers.d/frappe-manager /usr/local/sbin/frappe-manager-helper
+sudo rm -f /etc/sudoers.d/frappe-multibench /usr/local/sbin/frappe-multibench-helper
 rm -rf ~/frappe          # DESTROYS all sites, databases and backups
 ```
 

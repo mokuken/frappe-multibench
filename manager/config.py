@@ -1,4 +1,4 @@
-"""Paths, presets and runtime settings for Frappe Manager."""
+"""Paths, presets and runtime settings for Frappe Multibench."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-APP_NAME = "Frappe Manager"
+APP_NAME = "Frappe Multibench"
 APP_VERSION = "1.0.0"
 
 # Verified build presets for the supported Frappe majors. Creating a bench from
@@ -198,7 +198,7 @@ class Settings:
         helper the web app may invoke without a password. Falling back to the
         repo copy keeps read-only mode informative before installation.
         """
-        installed = Path("/usr/local/sbin/frappe-manager-helper")
+        installed = Path("/usr/local/sbin/frappe-multibench-helper")
         if installed.is_file():
             return installed
         return self.repo_helper

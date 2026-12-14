@@ -1,4 +1,4 @@
-/* Frappe Manager UI controller: fetch helpers, jobs, modals and page actions. */
+/* Frappe Multibench UI controller: fetch helpers, jobs, modals and page actions. */
 (() => {
   "use strict";
 

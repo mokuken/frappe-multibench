@@ -280,7 +280,7 @@ class JobManager:
             if job.status in ("queued", "running"):
                 job.status = "interrupted"
                 job.ended_at = utcnow()
-                job.error = "Manager restarted while this job was running."
+                job.error = "Multibench restarted while this job was running."
                 self._persist(job)
             self._jobs[job.id] = job
 

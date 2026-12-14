@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Bootstrap the Frappe platform + Manager inside WSL2 Ubuntu 26.04.
+  Bootstrap the Frappe platform + Multibench web UI inside WSL2 Ubuntu 26.04.
 
 .DESCRIPTION
   Ensures the Ubuntu 26.04 WSL distro exists, installs git, clones this
