@@ -10,6 +10,11 @@ Provision an **isolated, version-pinned Frappe platform** on a fresh
 benches** from a local **web UI** — list, create, delete, install apps, and back
 up/restore sites without memorising `bench` commands.
 
+![Frappe Multibench dashboard showing five benches with their Frappe versions, pinned runtimes, ports and MariaDB/Redis health](docs/assets/dashboard.png)
+
+*The dashboard: every bench, its pinned runtimes and ports, and the health of
+its MariaDB and Redis services at a glance.*
+
 Source and issue tracker: **https://github.com/mokuken/frappe-multibench**.
 The manager checks that repository for newer commits and can fast-forward
 itself from **Settings → Updates** (see [Updating](#updating)); existing benches
