@@ -461,6 +461,31 @@ def _app_package_name(app_dir: Path, fallback: str) -> str:
     return fallback
 
 
+def _find_app_dir(bench_dir: Path, app: str, repository: str) -> Path:
+    """Locate an app checkout in a bench.
+
+    `bench get-app` may rename the checkout to the importable package name, so
+    the directory is not always apps/<repo-name>. Match by git remote URL first,
+    then fall back to the expected directory name.
+    """
+    direct = bench_dir / "apps" / app
+    if direct.is_dir():
+        return direct
+    target = _normalize_remote(repository)
+    apps_dir = bench_dir / "apps"
+    if target and apps_dir.is_dir():
+        try:
+            for child in sorted(apps_dir.iterdir()):
+                if not child.is_dir() or child.name.startswith((".", "_")):
+                    continue
+                remote = _checkout_remote(child)
+                if remote and _normalize_remote(remote) == target:
+                    return child
+        except Exception:  # noqa: BLE001
+            pass
+    return direct
+
+
 def _app_url(app: str, url: str = "") -> str:
     if url:
         return url
@@ -881,7 +906,7 @@ def install_apps(
         if token:
             ctx.redactor.add(token)
         git_env = _git_auth_env(env, repository, username, token)
-        app_dir = bench_dir / "apps" / app
+        app_dir = _find_app_dir(bench_dir, app, repository)
         if not app_dir.is_dir():
             if not ref:
                 ref = _default_ref(record.preset, app, presets)
@@ -892,6 +917,10 @@ def install_apps(
                 argv.append("--skip-assets")
             ctx.step(f"Fetching {app}" + (f" @ {ref}" if ref else ""))
             ctx.command(bench_argv(settings, record, *argv), cwd=record.dir, env=git_env, timeout=3600)
+            # get-app can rename the checkout to the package name, so locate it again.
+            app_dir = _find_app_dir(bench_dir, app, repository)
+            if not app_dir.is_dir():
+                raise RegistryError(f"{app} was fetched but no checkout was found in {bench_dir / 'apps'}")
         else:
             remote = _checkout_remote(app_dir)
             if remote and _normalize_remote(remote) != _normalize_remote(repository):
@@ -914,7 +943,7 @@ def install_apps(
         # The repo/directory name can differ from the importable Frappe app
         # package name (e.g. repo directory 'my-app' -> package 'my_app').
         # bench install-app expects the package name.
-        package = _app_package_name(app_dir, app)
+        package = _app_package_name(app_dir, app_dir.name if app_dir.is_dir() else app)
         if package != app:
             ctx.log(f"Resolved app package '{package}' (from repo '{app}')", "ok")
 
@@ -1468,10 +1497,21 @@ def uninstall_app(
     if app_dir.is_dir():
         package = _app_package_name(app_dir, app)
     else:
-        # Maybe the user passed the package name but the dir is named differently.
+        # Maybe the user passed the package name (or the repo name) but the
+        # checkout directory is named differently.
         for child in (bench_dir / "apps").iterdir() if (bench_dir / "apps").is_dir() else []:
-            if child.is_dir() and _app_package_name(child, child.name) == app:
+            if not child.is_dir():
+                continue
+            if _app_package_name(child, child.name) == app:
                 package = app
+                app = child.name
+                break
+            remote = _checkout_remote(child)
+            remote_name = remote.rstrip("/").rsplit("/", 1)[-1]
+            if remote_name.endswith(".git"):
+                remote_name = remote_name[:-4]
+            if remote_name == app:
+                package = _app_package_name(child, child.name)
                 app = child.name
                 break
     for site in sites:
