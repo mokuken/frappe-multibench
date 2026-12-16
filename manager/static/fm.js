@@ -420,12 +420,14 @@
     try {
       const data = await request(url, { method: "POST", json: body });
       if (data.job) {
+        if (form.id === "new-bench-form") clearNewBenchDraft();
         watchJob(data.job, redirect || refresh);
         toast("Job started", data.job.title, "ok");
       } else {
         const success = form.dataset.success;
         if (success) toast(success, form.dataset.successDetail || "", "ok");
         else toast("Done", url, "ok");
+        if (form.id === "new-bench-form") clearNewBenchDraft();
         if (refresh || form.dataset.afterJob) setTimeout(() => location.reload(), 700);
       }
     } catch (err) {
@@ -536,9 +538,75 @@
   const benchForm = $("#new-bench-form");
   const presetInputs = $$('input[name="preset"]');
   const appPicker = $("#preset-apps");
+  const NEW_BENCH_DRAFT_KEY = "fm-new-bench-draft";
+
+  function isPageReload() {
+    const nav = performance.getEntriesByType?.("navigation")?.[0];
+    if (nav && typeof nav.type === "string") return nav.type === "reload";
+    return performance.navigation?.type === 1;
+  }
+
+  function readNewBenchDraft() {
+    try {
+      const raw = sessionStorage.getItem(NEW_BENCH_DRAFT_KEY);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      return data && typeof data === "object" ? data : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function writeNewBenchDraft(data) {
+    try {
+      sessionStorage.setItem(NEW_BENCH_DRAFT_KEY, JSON.stringify(data));
+    } catch (_) {
+      /* storage disabled: the form still works, just without draft restore */
+    }
+  }
+
+  function clearNewBenchDraft() {
+    try {
+      sessionStorage.removeItem(NEW_BENCH_DRAFT_KEY);
+    } catch (_) {
+      /* ignore */
+    }
+  }
 
   function selectedPreset() {
     return presetInputs.find((input) => input.checked);
+  }
+
+  function collectNewBenchDraft() {
+    if (!benchForm) return null;
+    const advanced = $("#advanced");
+    return {
+      preset: selectedPreset()?.value || "",
+      key: $("#bench-key")?.value || "",
+      site: $("#bench-site")?.value || "",
+      siteTouched: $("#bench-site")?.dataset.touched || "",
+      frappeRef: $("#frappe-ref")?.value || "",
+      python: $("#python-version")?.value || "",
+      node: $("#node-version")?.value || "",
+      mariadb: $("#mariadb-version")?.value || "",
+      webPort: $("#web-port")?.value || "",
+      notes: benchForm.querySelector('[name="notes"]')?.value || "",
+      advancedOpen: Boolean(advanced && !advanced.hidden),
+      removedPresetApps: Array.from(removedPresetApps),
+      presetAppChecks: $$('input[data-preset-app]', appPicker).map((box) => ({ spec: box.value, checked: box.checked })),
+      customApps: customApps.map((app) => ({
+        name: app.name || "",
+        ref: app.ref || "",
+        url: app.url || "",
+        enabled: app.enabled !== false,
+      })),
+    };
+  }
+
+  function saveNewBenchDraft() {
+    if (!benchForm) return;
+    const draft = collectNewBenchDraft();
+    if (draft) writeNewBenchDraft(draft);
   }
 
   const customApps = [];
@@ -722,6 +790,7 @@
             removedPresetApps.add(spec);
             renderApps();
             setAppStatus(`${name} removed from this bench.`, "");
+            saveNewBenchDraft();
           },
         })
       );
@@ -734,11 +803,13 @@
           checked: app.enabled !== false,
           onToggle: (checked) => {
             app.enabled = checked;
+            saveNewBenchDraft();
           },
           onRemove: () => {
             customApps.splice(index, 1);
             renderApps();
             setAppStatus(`${app.name} removed from this bench.`, "");
+            saveNewBenchDraft();
           },
         })
       );
@@ -808,31 +879,138 @@
     renderApps(true);
   }
 
-  presetInputs.forEach((input) => input.addEventListener("change", applyPreset));
+  function restoreNewBenchDraft() {
+    if (!benchForm || isPageReload()) {
+      clearNewBenchDraft();
+      return;
+    }
+    const draft = readNewBenchDraft();
+    if (!draft) return;
+
+    if (draft.preset) {
+      const preset = presetInputs.find((input) => input.value === draft.preset);
+      if (preset) preset.checked = true;
+    }
+
+    const keyInput = $("#bench-key");
+    const siteInput = $("#bench-site");
+    const frappeRef = $("#frappe-ref");
+    const python = $("#python-version");
+    const node = $("#node-version");
+    const mariadb = $("#mariadb-version");
+    const webPort = $("#web-port");
+    const notes = benchForm.querySelector('[name="notes"]');
+    if (keyInput && typeof draft.key === "string") keyInput.value = draft.key;
+    if (siteInput && typeof draft.site === "string") siteInput.value = draft.site;
+    if (siteInput && draft.siteTouched) siteInput.dataset.touched = "1";
+    if (frappeRef && typeof draft.frappeRef === "string") frappeRef.value = draft.frappeRef;
+    if (python && typeof draft.python === "string") python.value = draft.python;
+    if (node && typeof draft.node === "string") node.value = draft.node;
+    if (mariadb && typeof draft.mariadb === "string") mariadb.value = draft.mariadb;
+    if (webPort && typeof draft.webPort === "string") webPort.value = draft.webPort;
+    if (notes && typeof draft.notes === "string") notes.value = draft.notes;
+
+    removedPresetApps.clear();
+    if (Array.isArray(draft.removedPresetApps)) {
+      draft.removedPresetApps.forEach((spec) => {
+        if (typeof spec === "string" && spec) removedPresetApps.add(spec);
+      });
+    }
+
+    customApps.length = 0;
+    if (Array.isArray(draft.customApps)) {
+      draft.customApps.forEach((app) => {
+        if (!app || typeof app !== "object" || typeof app.name !== "string" || !app.name) return;
+        customApps.push({
+          name: app.name,
+          ref: typeof app.ref === "string" ? app.ref : "",
+          url: typeof app.url === "string" ? app.url : "",
+          enabled: app.enabled !== false,
+        });
+      });
+    }
+
+    renderApps();
+    if (Array.isArray(draft.presetAppChecks)) {
+      const checks = new Map(draft.presetAppChecks.filter((item) => item && typeof item.spec === "string").map((item) => [item.spec, Boolean(item.checked)]));
+      $$('input[data-preset-app]', appPicker).forEach((box) => {
+        if (checks.has(box.value)) box.checked = checks.get(box.value);
+      });
+    }
+
+    const advanced = $("#advanced");
+    const advancedToggle = $("[data-toggle-advanced]");
+    if (advanced && draft.advancedOpen) {
+      advanced.hidden = false;
+      if (advancedToggle) advancedToggle.textContent = "Hide advanced";
+    }
+
+    const ports = derived(webPort?.value);
+    const portPreview = $("#port-preview");
+    if (portPreview && ports) {
+      portPreview.replaceChildren();
+      Object.entries(ports).forEach(([name, port]) => {
+        const span = document.createElement("span");
+        const small = document.createElement("small");
+        small.textContent = name.replace("_", " ");
+        const strong = document.createElement("strong");
+        strong.textContent = port;
+        span.append(small, strong);
+        portPreview.append(span);
+      });
+    }
+
+    updatePreview();
+  }
+
+  presetInputs.forEach((input) =>
+    input.addEventListener("change", () => {
+      applyPreset();
+      saveNewBenchDraft();
+    })
+  );
   if (benchForm) {
+    if (selectedPreset()) applyPreset();
+    restoreNewBenchDraft();
+
     const keyInput = $("#bench-key");
     const siteInput = $("#bench-site");
     keyInput?.addEventListener("input", () => {
       const key = keyInput.value.trim().replace(/-bench$/, "");
       if (siteInput && (!siteInput.dataset.touched || !siteInput.value)) siteInput.value = key ? `${key}.localhost` : "";
       updatePreview();
+      saveNewBenchDraft();
     });
     siteInput?.addEventListener("input", () => {
       siteInput.dataset.touched = "1";
       updatePreview();
+      saveNewBenchDraft();
     });
-    ["#python-version", "#node-version", "#mariadb-version", "#web-port", "#bench-site"].forEach((id) => {
-      $(id)?.addEventListener("input", updatePreview);
+    ["#python-version", "#node-version", "#mariadb-version", "#web-port", "#bench-site", "#frappe-ref"].forEach((id) => {
+      $(id)?.addEventListener("input", () => {
+        updatePreview();
+        saveNewBenchDraft();
+      });
     });
-    $("#preset-apps")?.addEventListener("change", updatePreview);
-    if (selectedPreset()) applyPreset();
+    $("#preset-apps")?.addEventListener("change", () => {
+      updatePreview();
+      saveNewBenchDraft();
+    });
+    benchForm.querySelector('[name="notes"]')?.addEventListener("input", saveNewBenchDraft);
+    $("[data-toggle-advanced]")?.addEventListener("click", () => {
+      // toggle handler below updates visibility; persist after it runs
+      setTimeout(saveNewBenchDraft, 0);
+    });
 
-    addCustomAppBtn?.addEventListener("click", addCustomApp);
+    addCustomAppBtn?.addEventListener("click", async () => {
+      await addCustomApp();
+      saveNewBenchDraft();
+    });
     [customAppName, customAppRef, customAppUrl, customAppUsername, customAppToken].forEach((input) => {
       input?.addEventListener("keydown", (event) => {
         if (event.key !== "Enter") return;
         event.preventDefault();
-        addCustomApp();
+        addCustomApp().then(saveNewBenchDraft);
       });
     });
 
