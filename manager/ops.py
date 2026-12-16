@@ -439,6 +439,28 @@ def _default_ref(preset: str, app: str, presets: dict[str, dict[str, str]] | Non
     return ""
 
 
+def _app_package_name(app_dir: Path, fallback: str) -> str:
+    """Return the Frappe app package name for an apps/<dir> checkout.
+
+    The repository/directory name can differ from the importable package name
+    (e.g. a repo named 'my-app' containing package 'my_app'). Bench commands
+    such as install-app expect the package name, not the repo directory name.
+    """
+    if (app_dir / fallback / "hooks.py").exists():
+        return fallback
+    try:
+        for child in sorted(app_dir.iterdir()):
+            if (
+                child.is_dir()
+                and not child.name.startswith((".", "_"))
+                and (child / "hooks.py").exists()
+            ):
+                return child.name
+    except Exception:
+        pass
+    return fallback
+
+
 def _app_url(app: str, url: str = "") -> str:
     if url:
         return url
@@ -889,13 +911,20 @@ def install_apps(
             ctx.redactor.add(token)
             ctx.log(f"Saved Git credentials for {_git_host(repository)}", "ok")
 
-        if app == "hrms" and _major(record.frappe_version) == "15":
+        # The repo/directory name can differ from the importable Frappe app
+        # package name (e.g. repo directory 'my-app' -> package 'my_app').
+        # bench install-app expects the package name.
+        package = _app_package_name(app_dir, app)
+        if package != app:
+            ctx.log(f"Resolved app package '{package}' (from repo '{app}')", "ok")
+
+        if package == "hrms" and _major(record.frappe_version) == "15":
             apply_hrms_patch(ctx, settings, record)
 
         for site in sites:
             current = _site_apps(bench_dir, site)
-            if app in current:
-                ctx.log(f"{app} already installed on {site}", "ok")
+            if package in current or app in current:
+                ctx.log(f"{package} already installed on {site}", "ok")
                 continue
             ctx.command(
                 bench_argv(settings, record, "--site", site, "clear-cache"),
@@ -904,14 +933,14 @@ def install_apps(
                 allow_failure=True,
                 timeout=180,
             )
-            ctx.step(f"Installing {app} on {site}")
+            ctx.step(f"Installing {package} on {site}")
             ctx.command(
-                bench_argv(settings, record, "--site", site, "install-app", app),
+                bench_argv(settings, record, "--site", site, "install-app", package),
                 cwd=record.dir,
                 env=env,
                 timeout=settings.command_timeout,
             )
-            installed.append(f"{app}@{site}")
+            installed.append(f"{package}@{site}")
     _record_after_change(registry, settings, record.key)
     return {"installed": installed}
 
@@ -1432,13 +1461,28 @@ def uninstall_app(
     if app == "frappe":
         raise RegistryError("Frappe cannot be uninstalled")
     env = build_env(settings, record)
+    bench_dir = Path(record.dir)
+    # Accept either the repo directory name or the actual package name.
+    package = app
+    app_dir = bench_dir / "apps" / app
+    if app_dir.is_dir():
+        package = _app_package_name(app_dir, app)
+    else:
+        # Maybe the user passed the package name but the dir is named differently.
+        for child in (bench_dir / "apps").iterdir() if (bench_dir / "apps").is_dir() else []:
+            if child.is_dir() and _app_package_name(child, child.name) == app:
+                package = app
+                app = child.name
+                break
     for site in sites:
-        if app not in _site_apps(Path(record.dir), site):
-            ctx.log(f"{app} is not installed on {site}", "warn")
+        installed = _site_apps(bench_dir, site)
+        target = package if package in installed else (app if app in installed else None)
+        if not target:
+            ctx.log(f"{package} is not installed on {site}", "warn")
             continue
-        ctx.step(f"Uninstalling {app} from {site}")
+        ctx.step(f"Uninstalling {target} from {site}")
         ctx.command(
-            bench_argv(settings, record, "--site", site, "uninstall-app", app, "--yes"),
+            bench_argv(settings, record, "--site", site, "uninstall-app", target, "--yes"),
             cwd=record.dir,
             env=env,
             timeout=settings.command_timeout,
@@ -1452,7 +1496,7 @@ def uninstall_app(
             timeout=settings.command_timeout,
         )
     _record_after_change(registry, settings, record.key)
-    return {"uninstalled": app, "sites": sites}
+    return {"uninstalled": package, "sites": sites}
 
 
 # ---------------------------------------------------------------------------
