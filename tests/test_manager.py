@@ -1186,5 +1186,28 @@ class LegacyCompatibilityTests(unittest.TestCase):
                     create_backup(ctx, settings, record, record.site)
 
 
+class V14V15ConstraintTests(unittest.TestCase):
+    def test_v14_v15_url_deps_constraints_are_wired_into_build_env(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            settings = make_settings(Path(tmp))
+            for major, version in (("14", "14.99.4"), ("15", "15.0.0")):
+                record = BenchRecord(
+                    key=f"v{major}",
+                    name=f"v{major}-bench",
+                    dir=str(Path(tmp) / "benches" / f"v{major}-bench"),
+                    site=f"v{major}.localhost",
+                    frappe_version=version,
+                )
+                env = build_env(settings, record)
+                constraint = Path(env["UV_CONSTRAINT"])
+                self.assertTrue(constraint.as_posix().endswith(f"manager/constraints/v{major}.txt"))
+                self.assertTrue(constraint.is_file())
+                text = constraint.read_text(encoding="utf-8")
+                self.assertIn("gunicorn @ git+https://github.com/frappe/gunicorn@", text)
+                if major == "14":
+                    self.assertIn("rq @ git+https://github.com/frappe/rq@", text)
+                if major == "15":
+                    self.assertIn("PyPika @ git+https://github.com/frappe/pypika@", text)
+
 if __name__ == "__main__":
     unittest.main()

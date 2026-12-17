@@ -1,0 +1,9 @@
+# Frappe / ERPNext v15 on Python 3.11+.
+#
+# Frappe v15 declares gunicorn and PyPika as git URL dependencies in
+# pyproject.toml. When uv resolves transitive deps (e.g. installing an app
+# that depends on frappe), it rejects URL deps unless they are also direct
+# requirements or constraints. Pinning them here (via UV_CONSTRAINT) makes
+# `bench get-app` / `uv pip install` work for apps on a v15 bench.
+gunicorn @ git+https://github.com/frappe/gunicorn@bb554053bb87218120d76ab6676af7015680e8b6
+PyPika @ git+https://github.com/frappe/pypika@7ef6e40215d46cd531e8c4e58650b84c11abbd04

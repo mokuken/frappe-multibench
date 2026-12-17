@@ -1,0 +1,9 @@
+# Frappe / ERPNext v14 on Python 3.10+.
+#
+# Frappe v14 declares gunicorn and rq as git URL dependencies in pyproject.toml.
+# When uv resolves transitive deps (e.g. installing an app that depends on
+# frappe), it rejects URL deps unless they are also direct requirements or
+# constraints. Pinning them here (via UV_CONSTRAINT) makes `bench get-app` /
+# `uv pip install` work for apps on a v14 bench.
+gunicorn @ git+https://github.com/frappe/gunicorn@bb554053bb87218120d76ab6676af7015680e8b6
+rq @ git+https://github.com/frappe/rq@8414b230e1fa797b40922351652f63552310046a
